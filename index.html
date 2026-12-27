@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fantasy RPG</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #17172b;
+      color: white;
+      font-family: sans-serif;
+    }
+
+    .screen {
+      min-height: 100vh;
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    h1 {
+      color: #f5d58a;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+      margin: 12px 0;
+      background: #25253e;
+      border-radius: 16px;
+    }
+
+    button {
+      width: 100%;
+      max-width: 320px;
+      padding: 16px;
+      margin: 8px;
+      border: 1px solid #d7b76c;
+      border-radius: 12px;
+      background: #343451;
+      color: white;
+      font-size: 17px;
+    }
+
+    .primary {
+      background: #d7b76c;
+      color: #241b0c;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <section id="titleScreen" class="screen">
+    <h1>FANTASY RPG</h1>
+    <p>自分だけの冒険を始めよう。</p>
+    <div class="panel">
+      <p>育成・冒険・装備収集。</p>
+      <p>果てしない世界への第一歩。</p>
+    </div>
+    <button class="primary" onclick="startGame()">冒険を始める</button>
+  </section>
+
+  <section id="homeScreen" class="screen hidden">
+    <h1>ホーム</h1>
+
+    <div class="panel">
+      <h2>冒険者</h2>
+      <p>レベル：<b id="level">1</b></p>
+      <p>EXP：<b id="exp">0</b></p>
+      <p>コイン：<b id="coins">0</b></p>
+    </div>
+
+    <div class="panel">
+      <h2>冒険の準備</h2>
+      <p>現在のステージ：<b id="stage">1</b></p>
+      <button class="primary" onclick="battle()">ステージに挑戦</button>
+    </div>
+
+    <p id="message">冒険を始めよう！</p>
+  </section>
+
+  <script>
+    let level = 1;
+    let exp = 0;
+    let coins = 0;
+    let stage = 1;
+    let battleRunning = false;
+
+    function startGame() {
+      document.getElementById("titleScreen").classList.add("hidden");
+      document.getElementById("homeScreen").classList.remove("hidden");
+    }
+
+    function battle() {
+      if (battleRunning) return;
+
+      battleRunning = true;
+      let enemyHp = 30;
+
+      showMessage("敵が現れた！");
+
+      const timer = setInterval(function() {
+        enemyHp -= 10;
+        showMessage("自動攻撃！ 敵HP：" + Math.max(0, enemyHp));
+
+        if (enemyHp <= 0) {
+          clearInterval(timer);
+          battleRunning = false;
+
+          exp += 10;
+          coins += 5;
+
+          if (exp >= level * 20) {
+            exp -= level * 20;
+            level++;
+            showMessage("レベルアップ！");
+          } else {
+            showMessage("ステージクリア！報酬を獲得！");
+          }
+
+          stage++;
+          updateStatus();
+        }
+      }, 700);
+    }
+
+    function updateStatus() {
+      document.getElementById("level").textContent = level;
+      document.getElementById("exp").textContent = exp;
+      document.getElementById("coins").textContent = coins;
+      document.getElementById("stage").textContent = stage;
+    }
+
+    function showMessage(message) {
+      document.getElementById("message").textContent = message;
+    }
+  </script>
+
+</body>
+</html>
