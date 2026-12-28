@@ -79,6 +79,22 @@ button:disabled{opacity:.35}
 .quest-fill{height:100%;background:#a78bfa;transition:width .2s}
 .quest-card.completed .quest-fill{background:#22c55e}
 .quest-card button{margin-top:8px}
+
+/* スキル */
+.skill-card{background:#1e293b;border-radius:12px;padding:14px;margin:12px 0;border-left:4px solid #a78bfa}
+.skill-card.learned{border-color:#22c55e}
+.skill-card.equipped{border-color:#facc15}
+.skill-name{font-size:18px;font-weight:bold}
+.skill-description{font-size:13px;color:#cbd5e1;line-height:1.7;margin:8px 0}
+.skill-tag{display:inline-block;background:#334155;padding:4px 8px;border-radius:6px;font-size:12px;margin:3px}
+.skill-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.skill-actions button{font-size:13px;padding:10px 4px}
+.skill-toggle{background:#0e7490;color:white}
+.skill-equip{background:#7c3aed;color:white}
+.skill-learn{background:#16a34a;color:white}
+.skill-unequip{background:#475569;color:white}
+.skill-point{color:#fde047;font-weight:bold}
+.skill-slot{background:#334155;padding:10px;border-radius:9px;margin:7px 0}
 </style>
 </head>
 <body>
@@ -109,6 +125,7 @@ button:disabled{opacity:.35}
   </div>
   <button onclick="openStageSelect()">🗺️ ステージ選択</button>
   <button onclick="openDailyQuests()">📜 デイリークエスト</button>
+  <button onclick="openSkills()">✨ スキル</button>
   <button onclick="openEquipment()">🛡️ 装備・所持品</button>
   <button class="shop-button" onclick="openShop()">🏪 装備ショップ</button>
   <button onclick="showStatus()">📊 ステータス</button>
@@ -123,6 +140,26 @@ button:disabled{opacity:.35}
     <p id="dailyDate"></p>
     <p id="dailyGems" class="gem-text"></p>
     <div id="dailyQuestList"></div>
+  </div>
+  <button onclick="goHome()">🏠 ホームに戻る</button>
+</div>
+
+<div id="skills" class="screen">
+  <div class="panel">
+    <h2>✨ スキル管理</h2>
+    <p id="skillPointsText" class="skill-point"></p>
+    <p id="skillLevelText" class="small"></p>
+    <p id="skillSlotText"></p>
+    <div id="skillSlots"></div>
+    <hr>
+    <h3>📚 習得可能なスキル</h3>
+    <p class="small">スキルポイントを使ってスキルを習得しよう。</p>
+    <div id="skillList"></div>
+  </div>
+  <div class="panel">
+    <h3>🔄 スキルポイント振り直し</h3>
+    <p class="small">習得したスキルをすべてリセットし、使用したポイントを返還します。</p>
+    <button onclick="resetSkills()">スキルをリセットする</button>
   </div>
   <button onclick="goHome()">🏠 ホームに戻る</button>
 </div>
@@ -210,6 +247,9 @@ button:disabled{opacity:.35}
     <p id="statusAttack"></p>
     <p id="statusDefense"></p>
     <p id="statusExp"></p>
+    <hr>
+    <p id="statusSkillPoints"></p>
+    <p id="statusSkills"></p>
   </div>
   <button onclick="goHome()">戻る</button>
 </div>
@@ -245,10 +285,8 @@ let lastStaminaTime=Date.now();
 let materials=0;
 let gems=0;
 
-// 初回クリア済みステージを記録
 let clearedStages=[];
 
-// デイリークエストの進捗
 let dailyProgress={
   date:"",
   clear:0,
@@ -258,173 +296,78 @@ let dailyProgress={
 };
 
 const dailyQuestDefinitions=[
-  {
-    id:"clear",
-    title:"⚔️ ステージを3回クリア",
-    description:"ステージを3回クリアしよう！",
-    target:3,
-    progressKey:"clear",
-    rewardCoins:100,
-    rewardMaterials:2,
-    rewardGems:2
-  },
-  {
-    id:"boss",
-    title:"👑 ボスを1体撃破",
-    description:"ボスステージをクリアしよう！",
-    target:1,
-    progressKey:"boss",
-    rewardCoins:150,
-    rewardMaterials:3,
-    rewardGems:3
-  },
-  {
-    id:"materials",
-    title:"🔨 強化素材を5個獲得",
-    description:"冒険や装備分解で素材を集めよう！",
-    target:5,
-    progressKey:"materials",
-    rewardCoins:80,
-    rewardMaterials:0,
-    rewardGems:2
-  }
+  {id:"clear",title:"⚔️ ステージを3回クリア",description:"ステージを3回クリアしよう！",target:3,progressKey:"clear",rewardCoins:100,rewardMaterials:2,rewardGems:2},
+  {id:"boss",title:"👑 ボスを1体撃破",description:"ボスステージをクリアしよう！",target:1,progressKey:"boss",rewardCoins:150,rewardMaterials:3,rewardGems:3},
+  {id:"materials",title:"🔨 強化素材を5個獲得",description:"冒険や装備分解で素材を集めよう！",target:5,progressKey:"materials",rewardCoins:80,rewardMaterials:0,rewardGems:2}
 ];
 
 function getTodayKey(){
   const now=new Date();
-  const year=now.getFullYear();
-  const month=String(now.getMonth()+1).padStart(2,"0");
-  const day=String(now.getDate()).padStart(2,"0");
-  return year+"-"+month+"-"+day;
+  return now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
 }
-
 function ensureDailyQuests(){
   const today=getTodayKey();
-
   if(dailyProgress.date!==today){
-    dailyProgress={
-      date:today,
-      clear:0,
-      boss:0,
-      materials:0,
-      claimed:[]
-    };
+    dailyProgress={date:today,clear:0,boss:0,materials:0,claimed:[]};
     saveGame();
   }
-
-  if(!Array.isArray(dailyProgress.claimed)){
-    dailyProgress.claimed=[];
-  }
+  if(!Array.isArray(dailyProgress.claimed))dailyProgress.claimed=[];
 }
-
 function addDailyProgress(type,amount){
   ensureDailyQuests();
-
   if(!Number.isFinite(amount)||amount<=0)return;
-
-  if(type==="clear"){
-    dailyProgress.clear+=amount;
-  }else if(type==="boss"){
-    dailyProgress.boss+=amount;
-  }else if(type==="materials"){
-    dailyProgress.materials+=amount;
-  }
-
+  if(type==="clear")dailyProgress.clear+=amount;
+  else if(type==="boss")dailyProgress.boss+=amount;
+  else if(type==="materials")dailyProgress.materials+=amount;
   saveGame();
 }
-
 function openDailyQuests(){
   ensureDailyQuests();
   renderDailyQuests();
   showScreen("dailyQuests");
 }
-
 function renderDailyQuests(){
   ensureDailyQuests();
-
-  document.getElementById("dailyDate").textContent=
-    "📅 今日："+dailyProgress.date;
-
-  document.getElementById("dailyGems").textContent=
-    "💎 所持ジェム："+gems;
-
+  document.getElementById("dailyDate").textContent="📅 今日："+dailyProgress.date;
+  document.getElementById("dailyGems").textContent="💎 所持ジェム："+gems;
   const list=document.getElementById("dailyQuestList");
   list.innerHTML="";
-
   dailyQuestDefinitions.forEach(quest=>{
-    const progress=Math.min(
-      dailyProgress[quest.progressKey]||0,
-      quest.target
-    );
-
+    const progress=Math.min(dailyProgress[quest.progressKey]||0,quest.target);
     const completed=progress>=quest.target;
     const claimed=dailyProgress.claimed.includes(quest.id);
-
     const card=document.createElement("div");
-    card.className="quest-card"+
-      (completed?" completed":"")+
-      (claimed?" claimed":"");
-
-    const rewardText=
-      "💰 "+quest.rewardCoins+"コイン"+
-      (quest.rewardMaterials>0
-        ?"　🔨 素材"+quest.rewardMaterials
-        :"")+
+    card.className="quest-card"+(completed?" completed":"")+(claimed?" claimed":"");
+    const rewardText="💰 "+quest.rewardCoins+"コイン"+
+      (quest.rewardMaterials>0?"　🔨 素材"+quest.rewardMaterials:"")+
       "　💎 "+quest.rewardGems+"ジェム";
-
     let buttonText="未達成";
     if(claimed)buttonText="✅ 受取済み";
     else if(completed)buttonText="🎁 報酬を受け取る";
-
     card.innerHTML=`
       <div class="quest-title">${quest.title}</div>
       <div class="small">${quest.description}</div>
       <div class="quest-progress">${progress} / ${quest.target}</div>
-      <div class="quest-bar">
-        <div class="quest-fill" style="width:${progress/quest.target*100}%"></div>
-      </div>
+      <div class="quest-bar"><div class="quest-fill" style="width:${progress/quest.target*100}%"></div></div>
       <div class="quest-reward">${rewardText}</div>
-      <button ${(!completed||claimed)?"disabled":""}
-        onclick="claimDailyQuest('${quest.id}')">${buttonText}</button>
-    `;
-
+      <button ${(!completed||claimed)?"disabled":""} onclick="claimDailyQuest('${quest.id}')">${buttonText}</button>`;
     list.appendChild(card);
   });
 }
-
 function claimDailyQuest(id){
   ensureDailyQuests();
-
   const quest=dailyQuestDefinitions.find(q=>q.id===id);
   if(!quest)return;
-
-  if(dailyProgress.claimed.includes(id)){
-    alert("この報酬は受取済みです！");
-    return;
-  }
-
-  const progress=dailyProgress[quest.progressKey]||0;
-  if(progress<quest.target){
-    alert("まだクエストを達成していません！");
-    return;
-  }
-
+  if(dailyProgress.claimed.includes(id)){alert("この報酬は受取済みです！");return}
+  if((dailyProgress[quest.progressKey]||0)<quest.target){alert("まだクエストを達成していません！");return}
   dailyProgress.claimed.push(id);
-
   coins+=quest.rewardCoins;
   materials+=quest.rewardMaterials;
   gems+=quest.rewardGems;
-
   saveGame();
   updateHome();
   renderDailyQuests();
-
-  alert(
-    "🎉 クエスト報酬を獲得！\n"+
-    "💰 コイン+"+quest.rewardCoins+"\n"+
-    "🔨 強化素材+"+quest.rewardMaterials+"\n"+
-    "💎 ジェム+"+quest.rewardGems
-  );
+  alert("🎉 クエスト報酬を獲得！\n💰 コイン+"+quest.rewardCoins+"\n🔨 強化素材+"+quest.rewardMaterials+"\n💎 ジェム+"+quest.rewardGems);
 }
 
 const slots=[
@@ -455,7 +398,6 @@ const enemies=[
 {name:"スケルトン",emoji:"💀",type:"骨でできた不死の魔物",hp:145,attack:14},
 {name:"バット",emoji:"🦇",type:"暗闇を飛び回る魔物",hp:180,attack:17}
 ];
-
 const bosses=[
 {name:"ゴブリンキング",emoji:"👑",type:"ゴブリンたちを統べる王",hp:450,attack:22},
 {name:"フェンリル",emoji:"🐺",type:"伝説に語られる巨大な魔狼",hp:650,attack:30},
@@ -464,11 +406,343 @@ const bosses=[
 ];
 
 let inventory=[];
-let equipped={
-weapon:null,head:null,body:null,arms:null,
-legs:null,shoes:null,accessory1:null,accessory2:null
-};
+let equipped={weapon:null,head:null,body:null,arms:null,legs:null,shoes:null,accessory1:null,accessory2:null};
 let nextItemId=1;
+
+/* =========================
+   スキルシステム
+========================= */
+
+let skillPoints=0;
+let totalSkillPoints=0;
+let learnedSkills=[];
+let equippedSkills=[];
+let skillAuto={};
+let skillCooldowns={};
+let guardCharges=0;
+
+const skillDefinitions=[
+  {
+    id:"power_slash",
+    name:"⚔️ パワースラッシュ",
+    type:"攻撃",
+    cost:1,
+    description:"通常攻撃に加えて攻撃力の150%の追加ダメージを与える。",
+    effect:"damage",
+    power:1.5,
+    cooldown:3
+  },
+  {
+    id:"fireball",
+    name:"🔥 ファイアボール",
+    type:"攻撃",
+    cost:2,
+    description:"炎の魔法で攻撃力の250%の追加ダメージを与える。",
+    effect:"damage",
+    power:2.5,
+    cooldown:4
+  },
+  {
+    id:"double_slash",
+    name:"🗡️ ダブルスラッシュ",
+    type:"攻撃",
+    cost:1,
+    description:"攻撃力の80%の追加ダメージを与える。再使用が早い。",
+    effect:"damage",
+    power:0.8,
+    cooldown:2
+  },
+  {
+    id:"heal",
+    name:"💚 ヒール",
+    type:"回復",
+    cost:2,
+    description:"最大HPの30%を回復する。",
+    effect:"heal",
+    power:0.3,
+    cooldown:5
+  },
+  {
+    id:"greater_heal",
+    name:"✨ グレーターヒール",
+    type:"回復",
+    cost:3,
+    description:"最大HPの60%を回復する。",
+    effect:"heal",
+    power:0.6,
+    cooldown:7
+  },
+  {
+    id:"iron_wall",
+    name:"🛡️ アイアンウォール",
+    type:"防御",
+    cost:1,
+    description:"次に受ける攻撃のダメージを大幅に軽減する。",
+    effect:"guard",
+    power:0.5,
+    cooldown:4
+  },
+  {
+    id:"battle_cry",
+    name:"📣 バトルクライ",
+    type:"強化",
+    cost:2,
+    description:"次の通常攻撃に攻撃力の100%の追加ダメージを加える。",
+    effect:"buff",
+    power:1,
+    cooldown:5
+  },
+  {
+    id:"holy_guard",
+    name:"🌟 ホーリーガード",
+    type:"防御",
+    cost:3,
+    description:"次に受ける攻撃のダメージを大幅に軽減する。",
+    effect:"guard",
+    power:0.75,
+    cooldown:6
+  }
+];
+
+function getSkillSlotLimit(){
+  if(level>=30)return 5;
+  if(level>=20)return 4;
+  if(level>=10)return 3;
+  if(level>=5)return 2;
+  return 1;
+}
+
+function getSkillById(id){
+  return skillDefinitions.find(skill=>skill.id===id);
+}
+
+function isSkillEquipped(id){
+  return equippedSkills.includes(id);
+}
+
+function openSkills(){
+  renderSkills();
+  showScreen("skills");
+}
+
+function renderSkills(){
+  document.getElementById("skillPointsText").textContent=
+    "✨ 未使用スキルポイント："+skillPoints;
+
+  document.getElementById("skillLevelText").textContent=
+    "現在のレベル："+level;
+
+  const limit=getSkillSlotLimit();
+
+  document.getElementById("skillSlotText").textContent=
+    "装備可能枠："+equippedSkills.length+" / "+limit;
+
+  const slotArea=document.getElementById("skillSlots");
+  slotArea.innerHTML="";
+
+  for(let i=0;i<limit;i++){
+    const skillId=equippedSkills[i];
+    const skill=getSkillById(skillId);
+    const div=document.createElement("div");
+    div.className="skill-slot";
+
+    if(skill){
+      const auto=skillAuto[skill.id]!==false;
+      div.innerHTML=
+        "<strong>枠 "+(i+1)+"： "+skill.name+"</strong><br>"+
+        "<span class='small'>自動発動："+(auto?"ON":"OFF")+"</span>";
+    }else{
+      div.innerHTML="<span class='small'>枠 "+(i+1)+"：空き</span>";
+    }
+
+    slotArea.appendChild(div);
+  }
+
+  const list=document.getElementById("skillList");
+  list.innerHTML="";
+
+  skillDefinitions.forEach(skill=>{
+    const learned=learnedSkills.includes(skill.id);
+    const equippedNow=isSkillEquipped(skill.id);
+    const auto=skillAuto[skill.id]!==false;
+
+    const card=document.createElement("div");
+    card.className="skill-card"+
+      (learned?" learned":"")+
+      (equippedNow?" equipped":"");
+
+    let actions="";
+
+    if(!learned){
+      actions=`
+        <button class="skill-learn"
+          onclick="learnSkill('${skill.id}')"
+          ${skillPoints<skill.cost?"disabled":""}>
+          ✨ 習得（${skill.cost}ポイント）
+        </button>`;
+    }else if(equippedNow){
+      actions=`
+        <button class="skill-toggle"
+          onclick="toggleSkillAuto('${skill.id}')">
+          自動発動：${auto?"ON":"OFF"}
+        </button>
+        <button class="skill-unequip"
+          onclick="unequipSkill('${skill.id}')">
+          装備を外す
+        </button>`;
+    }else{
+      actions=`
+        <button class="skill-equip"
+          onclick="equipSkill('${skill.id}')"
+          ${equippedSkills.length>=limit?"disabled":""}>
+          装備する
+        </button>`;
+    }
+
+    card.innerHTML=`
+      <div class="skill-name">${skill.name}</div>
+      <span class="skill-tag">${skill.type}</span>
+      <span class="skill-tag">必要ポイント：${skill.cost}</span>
+      <span class="skill-tag">再使用：${skill.cooldown}ターン</span>
+      <div class="skill-description">${skill.description}</div>
+      <div class="skill-actions">${actions}</div>
+      ${learned?"<p class='small'>"+(equippedNow?"✅ 装備中":"📖 習得済み")+"</p>":""}
+    `;
+
+    list.appendChild(card);
+  });
+}
+
+function learnSkill(id){
+  const skill=getSkillById(id);
+  if(!skill)return;
+  if(learnedSkills.includes(id))return;
+  if(skillPoints<skill.cost){
+    alert("スキルポイントが足りません！");
+    return;
+  }
+
+  skillPoints-=skill.cost;
+  learnedSkills.push(id);
+  skillAuto[id]=true;
+
+  saveGame();
+  renderSkills();
+}
+
+function equipSkill(id){
+  if(!learnedSkills.includes(id))return;
+  if(equippedSkills.includes(id))return;
+
+  if(equippedSkills.length>=getSkillSlotLimit()){
+    alert("スキル装備枠がいっぱいです！");
+    return;
+  }
+
+  equippedSkills.push(id);
+  skillAuto[id]=true;
+
+  saveGame();
+  renderSkills();
+}
+
+function unequipSkill(id){
+  equippedSkills=equippedSkills.filter(skillId=>skillId!==id);
+  saveGame();
+  renderSkills();
+}
+
+function toggleSkillAuto(id){
+  if(!learnedSkills.includes(id))return;
+  skillAuto[id]=skillAuto[id]===false;
+  saveGame();
+  renderSkills();
+}
+
+function resetSkills(){
+  if(learnedSkills.length===0){
+    alert("習得しているスキルはありません。");
+    return;
+  }
+
+  if(!confirm("習得したスキルをすべてリセットしますか？\n使用したスキルポイントは全額返還されます。"))return;
+
+  let refund=0;
+  learnedSkills.forEach(id=>{
+    const skill=getSkillById(id);
+    if(skill)refund+=skill.cost;
+  });
+
+  skillPoints+=refund;
+  learnedSkills=[];
+  equippedSkills=[];
+  skillAuto={};
+  skillCooldowns={};
+
+  saveGame();
+  renderSkills();
+
+  alert("スキルをリセットしました！\nポイントを"+refund+"返還しました。");
+}
+
+/* 戦闘中に自動発動するスキル */
+function processAutoSkills(){
+  let extraDamage=0;
+  let messages=[];
+
+  equippedSkills.forEach(id=>{
+    const skill=getSkillById(id);
+    if(!skill)return;
+    if(skillAuto[id]===false)return;
+
+    if((skillCooldowns[id]||0)>0){
+      skillCooldowns[id]--;
+      return;
+    }
+
+    if(skill.effect==="damage"){
+      const damage=Math.max(1,Math.floor(getAttack()*skill.power));
+      extraDamage+=damage;
+      messages.push(skill.name+"！");
+      skillCooldowns[id]=skill.cooldown;
+    }
+
+    if(skill.effect==="heal"){
+      const healAmount=Math.max(1,Math.floor(getMaxHp()*skill.power));
+      if(hp<getMaxHp()){
+        const actualHeal=Math.min(healAmount,getMaxHp()-hp);
+        hp+=actualHeal;
+        messages.push(skill.name+"！ HP+"+actualHeal);
+        skillCooldowns[id]=skill.cooldown;
+      }
+    }
+
+    if(skill.effect==="guard"){
+      guardCharges=1;
+      messages.push(skill.name+"！");
+      skillCooldowns[id]=skill.cooldown;
+    }
+
+    if(skill.effect==="buff"){
+      const damage=Math.max(1,Math.floor(getAttack()*skill.power));
+      extraDamage+=damage;
+      messages.push(skill.name+"！");
+      skillCooldowns[id]=skill.cooldown;
+    }
+  });
+
+  if(extraDamage>0){
+    enemyHp=Math.max(0,enemyHp-extraDamage);
+  }
+
+  updateBattle();
+
+  if(messages.length>0){
+    setBattleStatus(messages.join(" ")+" 追加ダメージ："+extraDamage);
+  }
+
+  return extraDamage;
+}
 
 function totalEquipmentStat(stat){
   return slots.reduce((sum,slot)=>{
@@ -495,7 +769,6 @@ function updateStamina(){
   }
   if(stamina>=MAX_STAMINA)lastStaminaTime=now;
 }
-
 function devRecoverStamina(){
   stamina=MAX_STAMINA;
   lastStaminaTime=Date.now();
@@ -503,9 +776,7 @@ function devRecoverStamina(){
   updateHome();
   alert("⚡ スタミナが全回復した！");
 }
-
 function staminaCost(targetStage){return targetStage%10===0?15:5}
-
 function updateStaminaDisplay(){
   updateStamina();
   document.getElementById("staminaText").textContent=stamina+" / "+MAX_STAMINA;
@@ -527,7 +798,8 @@ function saveGame(){
     localStorage.setItem(SAVE_KEY,JSON.stringify({
       level,exp,coins,stage,maxHp,attackPower,defense,
       stamina,lastStaminaTime,inventory,equipped,nextItemId,materials,
-      clearedStages,gems,dailyProgress
+      clearedStages,gems,dailyProgress,
+      skillPoints,totalSkillPoints,learnedSkills,equippedSkills,skillAuto
     }));
   }catch(e){console.error("セーブ失敗",e)}
 }
@@ -554,9 +826,7 @@ function loadGame(){
     if(Number.isInteger(data.nextItemId)&&data.nextItemId>0)nextItemId=data.nextItemId;
 
     if(Array.isArray(data.clearedStages)){
-      clearedStages=[...new Set(
-        data.clearedStages.filter(n=>Number.isInteger(n)&&n>=1)
-      )];
+      clearedStages=[...new Set(data.clearedStages.filter(n=>Number.isInteger(n)&&n>=1))];
     }else{
       clearedStages=Array.from({length:stage-1},(_,i)=>i+1);
     }
@@ -572,6 +842,12 @@ function loadGame(){
           :[]
       };
     }
+
+    if(Number.isInteger(data.skillPoints)&&data.skillPoints>=0)skillPoints=data.skillPoints;
+    if(Number.isInteger(data.totalSkillPoints)&&data.totalSkillPoints>=0)totalSkillPoints=data.totalSkillPoints;
+    if(Array.isArray(data.learnedSkills))learnedSkills=data.learnedSkills.filter(id=>getSkillById(id));
+    if(Array.isArray(data.equippedSkills))equippedSkills=data.equippedSkills.filter(id=>learnedSkills.includes(id));
+    if(data.skillAuto&&typeof data.skillAuto==="object")skillAuto=data.skillAuto;
 
     inventory.forEach(item=>{
       if(typeof item.level!=="number")item.level=0;
@@ -593,7 +869,6 @@ function showScreen(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.getElementById(id).classList.add("active");
 }
-
 function updateHome(){
   ensureDailyQuests();
   document.getElementById("homeLevel").textContent="レベル："+level;
@@ -606,7 +881,6 @@ function updateHome(){
   document.getElementById("homeCleared").textContent="🏆 最高クリアステージ："+(stage-1);
   updateStaminaDisplay();
 }
-
 function openStageSelect(){
   selectedStage=stage;
   stagePage=Math.floor((selectedStage-1)/STAGES_PER_PAGE);
@@ -628,8 +902,7 @@ function renderStageSelect(){
   stagePage=Math.max(0,Math.min(maxPage,stagePage));
   const start=stagePage*STAGES_PER_PAGE+1;
   const end=Math.min(start+STAGES_PER_PAGE-1,stage);
-  document.getElementById("stageProgress").textContent=
-    "🏆 最高クリア："+(stage-1)+"　｜　次の挑戦："+stage;
+  document.getElementById("stageProgress").textContent="🏆 最高クリア："+(stage-1)+"　｜　次の挑戦："+stage;
   document.getElementById("pageText").textContent="ステージ "+start+" ～ "+end;
   document.getElementById("prevPage").disabled=stagePage===0;
   document.getElementById("nextPage").disabled=stagePage>=maxPage;
@@ -639,19 +912,13 @@ function renderStageSelect(){
     const boss=number%10===0;
     const cleared=clearedStages.includes(number);
     const button=document.createElement("button");
-    button.className="stage-button"+(boss?" boss-stage":"")+
-      (number===selectedStage?" selected":"")+
-      (cleared?" cleared-stage":"");
+    button.className="stage-button"+(boss?" boss-stage":"")+(number===selectedStage?" selected":"")+(cleared?" cleared-stage":"");
     button.textContent=(boss?"👑 ":"")+(cleared?"✓ ":"")+number;
     button.onclick=()=>selectStage(number);
     grid.appendChild(button);
   }
-
   const alreadyCleared=clearedStages.includes(selectedStage);
-  const firstReward=selectedStage%10===0
-    ?"💰 150コイン ＋ 🔨 強化素材10個"
-    :"💰 30コイン ＋ 🔨 強化素材2個";
-
+  const firstReward=selectedStage%10===0?"💰 150コイン ＋ 🔨 強化素材10個":"💰 30コイン ＋ 🔨 強化素材2個";
   document.getElementById("selectedStageInfo").innerHTML=
     "<strong>選択中：STAGE "+selectedStage+"</strong><br>"+
     (selectedStage%10===0?"👑 ボスステージ":"⚔️ 通常ステージ")+"<br>"+
@@ -670,15 +937,12 @@ function startSelectedStage(){
 }
 
 function openEquipment(){renderEquipment();showScreen("equipment")}
-
 function rarityLabel(rarity){
   const found=rarities.find(r=>r.name===rarity);
   return found?found.label:rarity;
 }
 function itemStats(item){
-  return "⚔️ 攻撃力 +"+item.attack+
-    "　🛡️ 防御力 +"+item.defense+
-    "　❤️ HP +"+item.hp;
+  return "⚔️ 攻撃力 +"+item.attack+"　🛡️ 防御力 +"+item.defense+"　❤️ HP +"+item.hp;
 }
 function upgradeCost(item){return 100*(item.level+1)}
 function materialCost(item){return 2*(item.level+1)}
@@ -690,16 +954,11 @@ function dismantleGain(item){
   const rarity=rarities.find(r=>r.name===item.rarity);
   return Math.max(1,Math.floor((rarity?rarity.multiplier:1)*2)+item.level);
 }
-
 function renderEquipment(){
-  document.getElementById("equipmentAttack").textContent=
-    "⚔️ 攻撃力："+getAttack()+"（基本 "+attackPower+"）";
-  document.getElementById("equipmentDefense").textContent=
-    "🛡️ 防御力："+getDefense()+"（基本 "+defense+"）";
-  document.getElementById("equipmentHp").textContent=
-    "❤️ 最大HP："+getMaxHp()+"（基本 "+maxHp+"）";
+  document.getElementById("equipmentAttack").textContent="⚔️ 攻撃力："+getAttack()+"（基本 "+attackPower+"）";
+  document.getElementById("equipmentDefense").textContent="🛡️ 防御力："+getDefense()+"（基本 "+defense+"）";
+  document.getElementById("equipmentHp").textContent="❤️ 最大HP："+getMaxHp()+"（基本 "+maxHp+"）";
   document.getElementById("equipmentMaterials").textContent="🔨 強化素材："+materials;
-
   const equippedList=document.getElementById("equippedList");
   equippedList.innerHTML="";
   slots.forEach(slot=>{
@@ -716,14 +975,10 @@ function renderEquipment(){
     div.innerHTML=html;
     equippedList.appendChild(div);
   });
-
   document.getElementById("inventoryCount").textContent="所持数："+inventory.length+" 個";
   const inventoryList=document.getElementById("inventoryList");
   inventoryList.innerHTML="";
-  if(inventory.length===0){
-    inventoryList.innerHTML="<p class='small'>装備を持っていません。ステージやショップで入手しよう！</p>";
-  }
-
+  if(inventory.length===0)inventoryList.innerHTML="<p class='small'>装備を持っていません。ステージやショップで入手しよう！</p>";
   inventory.forEach(item=>{
     const div=document.createElement("div");
     div.className="equipment-item rarity-"+item.rarity;
@@ -743,7 +998,6 @@ function renderEquipment(){
     inventoryList.appendChild(div);
   });
 }
-
 function enhanceItem(item){
   const coinCost=upgradeCost(item);
   const matCost=materialCost(item);
@@ -757,33 +1011,24 @@ function enhanceItem(item){
   item.hp+=Math.max(2,Math.floor((item.hp+5)*0.15));
   return true;
 }
-
 function enhanceInventoryItem(id){
   const item=inventory.find(i=>i.id===id);
   if(!item)return;
   if(!enhanceItem(item))return;
-  saveGame();
-  renderEquipment();
-  updateHome();
-  alert("✨ 装備を強化した！");
+  saveGame();renderEquipment();updateHome();alert("✨ 装備を強化した！");
 }
 function enhanceEquippedItem(slotKey){
   const item=equipped[slotKey];
   if(!item)return;
   if(!enhanceItem(item))return;
   hp=Math.min(hp,getMaxHp());
-  saveGame();
-  renderEquipment();
-  updateHome();
-  alert("✨ 装備を強化した！");
+  saveGame();renderEquipment();updateHome();alert("✨ 装備を強化した！");
 }
-
 function toggleItemLock(id){
   const item=inventory.find(i=>i.id===id);
   if(!item)return;
   item.locked=!item.locked;
-  saveGame();
-  renderEquipment();
+  saveGame();renderEquipment();
 }
 function sellItem(id){
   const index=inventory.findIndex(i=>i.id===id);
@@ -792,11 +1037,8 @@ function sellItem(id){
   if(item.locked){alert("ロック中の装備は売却できません！");return}
   const price=sellPrice(item);
   if(!confirm(item.name+"を"+price+"コインで売却しますか？"))return;
-  coins+=price;
-  inventory.splice(index,1);
-  saveGame();
-  renderEquipment();
-  updateHome();
+  coins+=price;inventory.splice(index,1);
+  saveGame();renderEquipment();updateHome();
 }
 function dismantleItem(id){
   const index=inventory.findIndex(i=>i.id===id);
@@ -808,9 +1050,7 @@ function dismantleItem(id){
   materials+=gain;
   addDailyProgress("materials",gain);
   inventory.splice(index,1);
-  saveGame();
-  renderEquipment();
-  updateHome();
+  saveGame();renderEquipment();updateHome();
 }
 function equipItem(id){
   const index=inventory.findIndex(item=>item.id===id);
@@ -820,9 +1060,7 @@ function equipItem(id){
   if(old)inventory.push(old);
   equipped[item.slot]=item;
   hp=getMaxHp();
-  saveGame();
-  renderEquipment();
-  updateHome();
+  saveGame();renderEquipment();updateHome();
 }
 function unequipItem(slotKey){
   const item=equipped[slotKey];
@@ -830,20 +1068,14 @@ function unequipItem(slotKey){
   inventory.push(item);
   equipped[slotKey]=null;
   hp=getMaxHp();
-  saveGame();
-  renderEquipment();
-  updateHome();
+  saveGame();renderEquipment();updateHome();
 }
-
 function createEquipment(targetStage){
   const dropStage=targetStage||battleStage;
   const slot=slots[Math.floor(Math.random()*slots.length)];
   let roll=Math.random()*100;
   let rarity=rarities[0];
-  for(const r of rarities){
-    roll-=r.weight;
-    if(roll<0){rarity=r;break}
-  }
+  for(const r of rarities){roll-=r.weight;if(roll<0){rarity=r;break}}
   const power=Math.max(1,Math.floor((dropStage/10+2)*rarity.multiplier));
   const attack=slot.key==="weapon"?power*2:Math.floor(power*0.5);
   const defense=["head","body","arms","legs","shoes"].includes(slot.key)?power:Math.floor(power*0.3);
@@ -860,23 +1092,13 @@ function createEquipment(targetStage){
   };
   const list=names[slot.key];
   const name=list[Math.min(3,Math.floor((rarity.multiplier-1)/2.5))];
-  const item={
-    id:nextItemId++,name,slot:slot.key,rarity:rarity.name,
-    attack,defense,hp,level:0,locked:false
-  };
+  const item={id:nextItemId++,name,slot:slot.key,rarity:rarity.name,attack,defense,hp,level:0,locked:false};
   inventory.push(item);
   return item;
 }
-
 function dropBossEquipment(){return createEquipment(battleStage)}
-
-function openShop(){
-  updateShop();
-  showScreen("shop");
-}
-function shopPrice(){
-  return 300+Math.floor(stage/5)*50;
-}
+function openShop(){updateShop();showScreen("shop")}
+function shopPrice(){return 300+Math.floor(stage/5)*50}
 function updateShop(){
   document.getElementById("shopCoins").textContent="💰 所持コイン："+coins;
   document.getElementById("shopMaterials").textContent="🔨 強化素材："+materials;
@@ -889,9 +1111,7 @@ function buyEquipment(){
   if(!confirm(price+"コインで装備を購入しますか？"))return;
   coins-=price;
   const item=createEquipment(Math.max(1,stage-1));
-  saveGame();
-  updateShop();
-  updateHome();
+  saveGame();updateShop();updateHome();
   alert("🎁 "+item.name+"（"+rarityLabel(item.rarity)+"）を入手した！");
 }
 
@@ -911,11 +1131,13 @@ function stopTimers(){
 }
 function beginBattle(){
   stopTimers();
+  skillCooldowns={};
+  guardCharges=0;
   battleEnding=false;
   battleActive=true;
   isBoss=(battleStage%10===0);
-  if(isBoss){currentEnemy=bosses[(Math.floor(battleStage/10)-1)%bosses.length]}
-  else{currentEnemy=enemies[Math.floor((battleStage-1)/5)%enemies.length]}
+  if(isBoss)currentEnemy=bosses[(Math.floor(battleStage/10)-1)%bosses.length];
+  else currentEnemy=enemies[Math.floor((battleStage-1)/5)%enemies.length];
   const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
   maxEnemyHp=isBoss
     ?Math.floor(currentEnemy.hp*(1+Math.floor(battleStage/10)*0.25))
@@ -934,23 +1156,50 @@ function beginBattle(){
 }
 function attackEnemy(){
   if(!battleActive||battleEnding)return;
+
+  const skillDamage=processAutoSkills();
+
+  if(enemyHp<=0){
+    winBattle();
+    return;
+  }
+
   const player=document.getElementById("player");
   player.classList.remove("attack");
   void player.offsetWidth;
   player.classList.add("attack");
-  enemyHp=Math.max(0,enemyHp-getAttack());
+
+  const damage=getAttack();
+  enemyHp=Math.max(0,enemyHp-damage);
   updateBattle();
-  setBattleStatus("攻撃！ "+getAttack()+" ダメージ！");
+
+  if(skillDamage>0){
+    setBattleStatus("✨ スキル発動！ 通常攻撃 "+damage+" ダメージ！");
+  }else{
+    setBattleStatus("攻撃！ "+damage+" ダメージ！");
+  }
+
   if(enemyHp<=0){winBattle();return}
   enemyTimer=setTimeout(()=>{enemyTimer=null;enemyAttack()},700);
 }
 function enemyAttack(){
   if(!battleActive||battleEnding)return;
   const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
-  const damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-getDefense());
+  let damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-getDefense());
+
+  if(guardCharges>0){
+    damage=Math.max(1,Math.floor(damage*0.5));
+    guardCharges--;
+    setBattleStatus("🛡️ 防御スキル発動！ ダメージ軽減！");
+  }
+
   hp=Math.max(0,hp-damage);
   updateBattle();
-  setBattleStatus(currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
+
+  if(guardCharges===0){
+    setBattleStatus(currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
+  }
+
   if(hp<=0){loseBattle();return}
   autoTimer=setTimeout(()=>{autoTimer=null;attackEnemy()},500);
 }
@@ -973,28 +1222,19 @@ function winBattle(){
   const materialGain=isBoss?5+Math.floor(battleStage/10):1;
   materials+=materialGain;
 
-  // デイリークエストの進捗
   addDailyProgress("clear",1);
   if(isBoss)addDailyProgress("boss",1);
   addDailyProgress("materials",materialGain);
 
-  // 初回クリア報酬
   let firstClearMessage="";
   if(!clearedStages.includes(battleStage)){
     clearedStages.push(battleStage);
-
     const bonusCoins=isBoss?150:30;
     const bonusMaterials=isBoss?10:2;
-
     coins+=bonusCoins;
     materials+=bonusMaterials;
-
-    // 初回クリアの素材もクエスト進捗に反映
     addDailyProgress("materials",bonusMaterials);
-
-    firstClearMessage=
-      " 🎁 初回クリア報酬！ コイン+"+
-      bonusCoins+" 素材+"+bonusMaterials;
+    firstClearMessage=" 🎁 初回クリア報酬！ コイン+"+bonusCoins+" 素材+"+bonusMaterials;
   }
 
   let dropMessage="";
@@ -1037,7 +1277,6 @@ function winBattle(){
     }
   },2200);
 }
-
 function loseBattle(){
   if(battleEnding)return;
   battleEnding=true;
@@ -1068,7 +1307,8 @@ function checkLevelUp(){
     document.getElementById("growthText").innerHTML=
       "❤️ 最大HP +"+(gained*10)+"<br>"+
       "⚔️ 攻撃力 +"+(gained*2)+"<br>"+
-      "🛡️ 防御力 +"+gained;
+      "🛡️ 防御力 +"+gained+
+      "<br>✨ スキルポイント +"+gained;
     document.getElementById("levelOverlay").classList.add("show");
   }
 }
@@ -1084,6 +1324,8 @@ function showStatus(){
   document.getElementById("statusAttack").textContent="攻撃力："+getAttack();
   document.getElementById("statusDefense").textContent="防御力："+getDefense();
   document.getElementById("statusExp").textContent="経験値："+exp+" / "+(level*20);
+  document.getElementById("statusSkillPoints").textContent="✨ 未使用スキルポイント："+skillPoints;
+  document.getElementById("statusSkills").textContent="📚 習得スキル："+learnedSkills.length+"個 / 装備中："+equippedSkills.length+"個";
   showScreen("status");
 }
 function goHome(){
@@ -1095,10 +1337,38 @@ function goHome(){
   showScreen("home");
 }
 
+/* 既存セーブデータからのスキルポイント補正 */
+if(!localStorage.getItem(SAVE_KEY)){
+  skillPoints=0;
+  totalSkillPoints=0;
+}
+
+/* レベルアップした分だけスキルポイントを付与 */
+const originalCheckLevelUp=checkLevelUp;
+checkLevelUp=function(){
+  const oldLevel=level;
+  originalCheckLevelUp();
+  const gained=level-oldLevel;
+
+  if(gained>0){
+    skillPoints+=gained;
+    totalSkillPoints+=gained;
+    saveGame();
+  }
+};
+
 loadGame();
+
+/* 過去のセーブデータにも対応 */
+if(totalSkillPoints===0&&level>1&&learnedSkills.length===0&&skillPoints===0){
+  totalSkillPoints=level-1;
+  skillPoints=level-1;
+}
+
 ensureDailyQuests();
 updateHome();
 saveGame();
+
 setInterval(()=>{
   ensureDailyQuests();
   updateStaminaDisplay();
