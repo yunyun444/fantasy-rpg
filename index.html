@@ -95,6 +95,15 @@ button:disabled{opacity:.35}
 .skill-unequip{background:#475569;color:white}
 .skill-point{color:#fde047;font-weight:bold}
 .skill-slot{background:#334155;padding:10px;border-radius:9px;margin:7px 0}
+
+/* ジェムショップ */
+.gem-shop-card{background:#1e293b;border-radius:13px;padding:15px;margin:12px 0;border:1px solid #6b4a91}
+.gem-shop-card h3{margin-top:0;color:#f0abfc}
+.gem-shop-price{color:#f0abfc;font-weight:bold;font-size:17px}
+.gem-shop-description{font-size:13px;color:#cbd5e1;line-height:1.7}
+.gem-shop-button{background:linear-gradient(100deg,#9333ea,#6d28d9);color:white}
+.gem-shop-balance{background:#3b2458;padding:13px;border-radius:10px;text-align:center;color:#f0abfc;font-weight:bold;font-size:20px}
+.gem-shop-note{font-size:12px;color:#94a3b8;line-height:1.7}
 </style>
 </head>
 <body>
@@ -128,6 +137,7 @@ button:disabled{opacity:.35}
   <button onclick="openSkills()">✨ スキル</button>
   <button onclick="openEquipment()">🛡️ 装備・所持品</button>
   <button class="shop-button" onclick="openShop()">🏪 装備ショップ</button>
+  <button class="gem-shop-button" onclick="openGemShop()">💎 ジェムショップ</button>
   <button onclick="showStatus()">📊 ステータス</button>
   <button class="dev-button" onclick="devRecoverStamina()">⚡ 開発用：スタミナ全回復</button>
   <p class="small" style="text-align:center">※開発段階限定。正式リリース前に削除予定。</p>
@@ -213,6 +223,50 @@ button:disabled{opacity:.35}
     <p>購入すると装備がランダムで1つ手に入ります。</p>
     <p id="shopPrice"></p>
     <button onclick="buyEquipment()">装備を購入する</button>
+  </div>
+  <button onclick="goHome()">🏠 ホームに戻る</button>
+</div>
+
+<!-- ジェムショップ -->
+<div id="gemShop" class="screen">
+  <div class="panel">
+    <h2>💎 ジェムショップ</h2>
+    <p class="small">冒険で集めたジェムを使ってアイテムを交換しよう！</p>
+    <div id="gemShopBalance" class="gem-shop-balance"></div>
+
+    <div class="gem-shop-card">
+      <h3>⚡ スタミナ回復</h3>
+      <p class="gem-shop-description">
+        スタミナを30回復します。<br>
+        最大値の100を超えて回復することはありません。
+      </p>
+      <p class="gem-shop-price">💎 5ジェム</p>
+      <button class="gem-shop-button" onclick="buyGemStamina()">スタミナを回復する</button>
+    </div>
+
+    <div class="gem-shop-card">
+      <h3>🔨 強化素材セット</h3>
+      <p class="gem-shop-description">
+        装備強化に使える素材を10個獲得できます。
+      </p>
+      <p class="gem-shop-price">💎 5ジェム</p>
+      <button class="gem-shop-button" onclick="buyGemMaterials()">強化素材を購入する</button>
+    </div>
+
+    <div class="gem-shop-card">
+      <h3>🎁 プレミアム装備ガチャ</h3>
+      <p class="gem-shop-description">
+        ランダムな装備を1個獲得できます。<br>
+        通常の装備ドロップよりも高レアリティが出やすい特別なガチャです。
+      </p>
+      <p class="gem-shop-price">💎 10ジェム</p>
+      <button class="gem-shop-button" onclick="buyGemEquipment()">プレミアムガチャを引く</button>
+    </div>
+
+    <p class="gem-shop-note">
+      ※ジェムはゲーム内で獲得できます。現時点では有料購入機能はありません。<br>
+      ※装備所持数が100個に達している場合、ガチャは利用できません。
+    </p>
   </div>
   <button onclick="goHome()">🏠 ホームに戻る</button>
 </div>
@@ -1070,12 +1124,25 @@ function unequipItem(slotKey){
   hp=getMaxHp();
   saveGame();renderEquipment();updateHome();
 }
-function createEquipment(targetStage){
+
+/* 装備生成。premium=trueならプレミアム確率 */
+function createEquipment(targetStage,premium=false){
   const dropStage=targetStage||battleStage;
   const slot=slots[Math.floor(Math.random()*slots.length)];
+
+  const premiumWeights=[10,20,25,22,14,7,2];
   let roll=Math.random()*100;
   let rarity=rarities[0];
-  for(const r of rarities){roll-=r.weight;if(roll<0){rarity=r;break}}
+
+  for(let i=0;i<rarities.length;i++){
+    const weight=premium?premiumWeights[i]:rarities[i].weight;
+    roll-=weight;
+    if(roll<0){
+      rarity=rarities[i];
+      break;
+    }
+  }
+
   const power=Math.max(1,Math.floor((dropStage/10+2)*rarity.multiplier));
   const attack=slot.key==="weapon"?power*2:Math.floor(power*0.5);
   const defense=["head","body","arms","legs","shoes"].includes(slot.key)?power:Math.floor(power*0.3);
@@ -1113,6 +1180,97 @@ function buyEquipment(){
   const item=createEquipment(Math.max(1,stage-1));
   saveGame();updateShop();updateHome();
   alert("🎁 "+item.name+"（"+rarityLabel(item.rarity)+"）を入手した！");
+}
+
+/* =========================
+   ジェムショップ
+========================= */
+
+function openGemShop(){
+  updateGemShop();
+  showScreen("gemShop");
+}
+
+function updateGemShop(){
+  document.getElementById("gemShopBalance").textContent="💎 所持ジェム："+gems;
+}
+
+function buyGemStamina(){
+  const price=5;
+  updateStamina();
+
+  if(gems<price){
+    alert("ジェムが足りません！");
+    return;
+  }
+  if(stamina>=MAX_STAMINA){
+    alert("スタミナはすでに満タンです！");
+    return;
+  }
+
+  if(!confirm("5ジェムを使ってスタミナを30回復しますか？"))return;
+
+  gems-=price;
+  stamina=Math.min(MAX_STAMINA,stamina+30);
+
+  if(stamina>=MAX_STAMINA){
+    lastStaminaTime=Date.now();
+  }
+
+  saveGame();
+  updateGemShop();
+  updateHome();
+
+  alert("⚡ スタミナを回復しました！\n現在のスタミナ："+stamina+" / "+MAX_STAMINA);
+}
+
+function buyGemMaterials(){
+  const price=5;
+
+  if(gems<price){
+    alert("ジェムが足りません！");
+    return;
+  }
+
+  if(!confirm("5ジェムを使って強化素材を10個購入しますか？"))return;
+
+  gems-=price;
+  materials+=10;
+
+  saveGame();
+  updateGemShop();
+  updateHome();
+
+  alert("🔨 強化素材を10個獲得しました！");
+}
+
+function buyGemEquipment(){
+  const price=10;
+
+  if(gems<price){
+    alert("ジェムが足りません！");
+    return;
+  }
+  if(inventory.length>=100){
+    alert("所持装備が多すぎます。装備を整理してください！");
+    return;
+  }
+
+  if(!confirm("10ジェムを使ってプレミアム装備ガチャを引きますか？"))return;
+
+  gems-=price;
+  const item=createEquipment(Math.max(1,stage-1),true);
+
+  saveGame();
+  updateGemShop();
+  updateHome();
+
+  alert(
+    "🎉 プレミアム装備を獲得！\n\n"+
+    "🎁 "+item.name+"\n"+
+    "レアリティ："+rarityLabel(item.rarity)+"\n\n"+
+    itemStats(item)
+  );
 }
 
 function updateBattle(){
