@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -6,500 +7,364 @@
 <title>FANTASY RPG</title>
 <style>
 *{box-sizing:border-box}
-body{
-  margin:0;background:#111827;color:#fff;
-  font-family:Arial,"Noto Sans JP",sans-serif;
-}
-.container{
-  max-width:480px;min-height:100vh;margin:auto;
-  padding:20px;background:#1f2937;
-}
-h1,h2,h3{text-align:center}
-h1{color:#facc15;font-size:32px}
-button{
-  width:100%;padding:14px;margin:7px 0;
-  border:0;border-radius:10px;
-  background:#f59e0b;color:#111827;
-  font-size:17px;font-weight:bold;
-}
-button:active{transform:scale(.98)}
-button.secondary{background:#475569;color:white}
-button.danger{background:#dc2626;color:white}
-.panel{
-  background:#374151;border-radius:12px;
-  padding:15px;margin:12px 0;
-}
-.stat{display:flex;justify-content:space-between;margin:8px 0}
-.bar{
-  height:15px;background:#111827;border-radius:20px;
-  overflow:hidden;margin:7px 0;
-}
-.fill{height:100%;background:#22c55e;width:100%;transition:width .2s}
-.enemy-fill{background:#ef4444}
-.hidden{display:none!important}
-.character,.enemy{
-  text-align:center;font-size:76px;margin:18px 0;
-}
-.enemy{transition:transform .15s}
-.enemy.hit{transform:translateX(8px) scale(.9)}
-.boss-title{
-  text-align:center;color:#facc15;
-  font-size:22px;font-weight:bold;
-  text-shadow:0 0 12px #f59e0b;
-}
-.level-popup{
-  position:fixed;inset:0;background:#000c;
-  display:flex;align-items:center;justify-content:center;
-  padding:20px;z-index:10;
-}
-.level-box{
-  background:#374151;border:2px solid #facc15;
-  border-radius:18px;padding:25px;
-  width:100%;max-width:360px;text-align:center;
-}
-.small{color:#cbd5e1;font-size:13px;text-align:center}
+body{margin:0;background:#111827;color:white;font-family:Arial,"Noto Sans JP",sans-serif}
+header{padding:18px;text-align:center;background:#263449;font-size:22px;font-weight:bold}
+.screen{display:none;padding:20px;max-width:500px;margin:auto}
+.screen.active{display:block}
+.panel{background:#253449;border-radius:15px;padding:18px;margin:14px 0}
+button{width:100%;padding:15px;margin:7px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:17px;font-weight:bold}
+button:active{transform:scale(.97)}
+.bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin-top:7px}
+.fill{height:100%;width:100%;transition:width .2s}
+.hp{background:#ef4444}
+.exp{background:#38bdf8}
+.character,.enemy{font-size:75px;text-align:center;padding:20px;animation:bob 1.5s infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.attack{animation:attack .25s}
+@keyframes attack{50%{transform:translateX(25px) scale(1.15)}}
+.level-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:10;justify-content:center;align-items:center;padding:20px}
+.level-overlay.show{display:flex}
+.level-box{width:100%;max-width:350px;background:linear-gradient(145deg,#493b76,#182d4a);border:2px solid #facc15;border-radius:20px;padding:28px 20px;text-align:center}
+.level-title{font-size:30px;color:#fde047;font-weight:bold}
+.level-number{font-size:55px;font-weight:bold;margin:12px}
+.growth{color:#86efac;line-height:2;font-size:17px}
+.save-status{font-size:13px;color:#86efac;text-align:center}
+.battle-status{text-align:center;font-weight:bold;color:#fde68a;min-height:25px}
+.enemy-type{text-align:center;color:#cbd5e1;font-size:14px}
+.boss-title{text-align:center;color:#facc15;font-size:23px;font-weight:bold}
+.boss-enemy{font-size:95px!important;filter:drop-shadow(0 0 12px #ef4444)}
+.auto-label{text-align:center;color:#86efac;font-weight:bold;font-size:14px}
 </style>
 </head>
 <body>
-<div class="container">
 
-<!-- タイトル -->
-<section id="titleScreen">
-  <h1>FANTASY RPG</h1>
-  <div class="panel">
-    <div class="character">⚔️</div>
-    <h2>冒険の世界へようこそ！</h2>
-    <p class="small">育成して、強敵を倒し、果てなき冒険へ。</p>
-  </div>
-  <button onclick="showHome()">冒険を始める</button>
-</section>
+<header>⚔️ FANTASY RPG ⚔️</header>
 
-<!-- ホーム -->
-<section id="homeScreen" class="hidden">
-  <h1>ホーム</h1>
+<div id="home" class="screen active">
   <div class="panel">
-    <div class="stat"><span>レベル</span><b id="homeLevel"></b></div>
-    <div class="stat"><span>経験値</span><b id="homeExp"></b></div>
-    <div class="bar"><div id="homeExpBar" class="fill"></div></div>
-    <div class="stat"><span>コイン</span><b id="homeCoins"></b></div>
-    <div class="stat"><span>ステージ</span><b id="homeStage"></b></div>
+    <h2>🏰 ホーム</h2>
+    <div id="homeLevel"></div>
+    <div id="homeExp"></div>
+    <div class="bar"><div id="homeExpBar" class="fill exp"></div></div>
+    <p id="homeCoins"></p>
+    <p id="homeStage"></p>
+    <p class="save-status">💾 自動セーブ有効</p>
   </div>
   <div class="panel">
-    <h3>冒険の準備</h3>
-    <button onclick="startBattle()">⚔️ ステージに挑戦</button>
-    <button class="secondary" onclick="showStatus()">📊 ステータス</button>
+    <div class="character">🧙</div>
+    <h3 style="text-align:center">冒険者</h3>
   </div>
-  <p class="small">ボスは10ステージごとに出現！</p>
-</section>
-
-<!-- バトル -->
-<section id="battleScreen" class="hidden">
-  <h2 id="battleStage"></h2>
-  <div id="bossTitle" class="boss-title hidden">👑 BOSS BATTLE 👑</div>
-
-  <div class="panel">
-    <div class="stat">
-      <b id="enemyName">敵</b>
-      <b id="enemyHpText"></b>
-    </div>
-    <div class="bar"><div id="enemyHpBar" class="fill enemy-fill"></div></div>
-    <div id="enemyEmoji" class="enemy">🟢</div>
-  </div>
-
-  <div class="panel">
-    <h3>プレイヤー</h3>
-    <div class="character">🛡️</div>
-    <div class="stat"><span>HP</span><b id="playerHpText"></b></div>
-    <div class="bar"><div id="playerHpBar" class="fill"></div></div>
-  </div>
-
-  <div class="panel">
-    <div id="battleMessage" style="text-align:center">戦闘開始！</div>
-  </div>
-
-  <button id="attackButton" onclick="playerAttack()">攻撃する</button>
-  <button id="autoButton" class="secondary" onclick="toggleAuto()">オートバトル：ON</button>
-  <button class="danger" onclick="goHome()">戦闘をやめる</button>
-</section>
-
-<!-- ステータス -->
-<section id="statusScreen" class="hidden">
-  <h1>ステータス</h1>
-  <div class="panel">
-    <div class="stat"><span>レベル</span><b id="statusLevel"></b></div>
-    <div class="stat"><span>経験値</span><b id="statusExp"></b></div>
-    <div class="stat"><span>最大HP</span><b id="statusHp"></b></div>
-    <div class="stat"><span>攻撃力</span><b id="statusAttack"></b></div>
-    <div class="stat"><span>防御力</span><b id="statusDefense"></b></div>
-    <div class="stat"><span>コイン</span><b id="statusCoins"></b></div>
-    <div class="stat"><span>現在のステージ</span><b id="statusStage"></b></div>
-  </div>
-  <button class="secondary" onclick="showHome()">ホームに戻る</button>
-</section>
-
+  <button onclick="startBattle()">⚔️ 冒険に出発</button>
+  <button onclick="showStatus()">📊 ステータス</button>
 </div>
 
-<!-- レベルアップ -->
-<div id="levelPopup" class="level-popup hidden">
+<div id="battle" class="screen">
+  <div class="panel">
+    <h2 id="stageTitle">STAGE 1</h2>
+    <p id="playerHpText"></p>
+    <div class="bar"><div id="playerHpBar" class="fill hp"></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="auto-label">🤖 FULL AUTO BATTLE</div>
+    <div class="character" id="player">🧙</div>
+    <div style="text-align:center;font-size:25px">VS</div>
+    <div id="bossTitle" class="boss-title"></div>
+    <div class="enemy" id="enemy">🟢</div>
+    <h3 id="enemyName" style="text-align:center">スライム</h3>
+    <p id="enemyType" class="enemy-type"></p>
+    <p id="enemyHpText" style="text-align:center"></p>
+    <div class="bar"><div id="enemyHpBar" class="fill hp"></div></div>
+    <p id="battleStatus" class="battle-status">戦闘開始！</p>
+  </div>
+
+  <button onclick="goHome()">🏠 冒険を中断してホームへ</button>
+</div>
+
+<div id="status" class="screen">
+  <div class="panel">
+    <h2>📊 キャラクターステータス</h2>
+    <p id="statusLevel"></p>
+    <p id="statusHp"></p>
+    <p id="statusAttack"></p>
+    <p id="statusDefense"></p>
+    <p id="statusExp"></p>
+  </div>
+  <button onclick="goHome()">戻る</button>
+</div>
+
+<div id="levelOverlay" class="level-overlay">
   <div class="level-box">
-    <h1>LEVEL UP!!</h1>
-    <h2 id="newLevelText"></h2>
-    <p id="growthText"></p>
-    <button onclick="closeLevelPopup()">確認</button>
+    <div class="level-title">✨ LEVEL UP!! ✨</div>
+    <div class="level-number" id="newLevel">Lv.2</div>
+    <p>冒険者が成長した！</p>
+    <div class="growth" id="growthText"></div>
+    <button onclick="closeLevelUp()">確認する</button>
   </div>
 </div>
 
 <script>
-const SAVE_KEY = "fantasyRpgSave";
+let level=1,exp=0,coins=0,stage=1;
+let maxHp=100,hp=100,attackPower=10,defense=5;
+let enemyHp=60,maxEnemyHp=60;
+let battleActive=false,battleEnding=false;
+let enemyTimer=null,autoTimer=null,nextBattleTimer=null;
+let currentEnemy=null,isBoss=false;
 
-let game = {
-  level:1,
-  exp:0,
-  coins:0,
-  stage:1,
-  maxHp:100,
-  attackPower:10,
-  defense:2
-};
+const SAVE_KEY="fantasyRpgSave";
 
-let playerHp = 100;
-let enemyHp = 0;
-let enemyMaxHp = 0;
-let currentEnemy = null;
-let autoBattle = true;
-let battleActive = false;
-let battleEnding = false;
-let autoTimer = null;
-let enemyTimer = null;
-
-// 敵の種類
-const enemies = [
-  {name:"スライム",emoji:"🟢",hp:60,attack:5},
-  {name:"ゴブリン",emoji:"👺",hp:85,attack:8},
-  {name:"ウルフ",emoji:"🐺",hp:110,attack:11},
-  {name:"スケルトン",emoji:"💀",hp:145,attack:14},
-  {name:"バット",emoji:"🦇",hp:180,attack:17}
+const enemies=[
+  {name:"スライム",emoji:"🟢",type:"最初に出会う魔物",hp:60,attack:5},
+  {name:"ゴブリン",emoji:"👺",type:"小柄で凶暴な魔物",hp:85,attack:8},
+  {name:"ウルフ",emoji:"🐺",type:"素早い獣型の魔物",hp:110,attack:11},
+  {name:"スケルトン",emoji:"💀",type:"骨でできた不死の魔物",hp:145,attack:14},
+  {name:"バット",emoji:"🦇",type:"暗闇を飛び回る魔物",hp:180,attack:17}
 ];
 
-// ボスの種類
-const bosses = [
-  {name:"ゴブリンキング",emoji:"👑",hp:500,attack:25},
-  {name:"フェンリル",emoji:"🐺",hp:750,attack:35},
-  {name:"ボーンドラゴン",emoji:"🐉",hp:1100,attack:45},
-  {name:"デーモンロード",emoji:"😈",hp:1600,attack:60}
+const bosses=[
+  {name:"ゴブリンキング",emoji:"👑",type:"ゴブリンたちを統べる王",hp:450,attack:22},
+  {name:"フェンリル",emoji:"🐺",type:"伝説に語られる巨大な魔狼",hp:650,attack:30},
+  {name:"ボーンドラゴン",emoji:"🐉",type:"古代の骨から蘇った竜",hp:900,attack:38},
+  {name:"デーモンロード",emoji:"😈",type:"闇の力を操る魔王",hp:1200,attack:48}
 ];
-
-// セーブデータ読み込み
-function loadGame(){
-  try{
-    const saved = localStorage.getItem(SAVE_KEY);
-    if(saved){
-      const data = JSON.parse(saved);
-      game = {...game,...data};
-    }
-  }catch(e){
-    console.log("セーブデータ読み込みエラー",e);
-  }
-  updateHome();
-}
 
 function saveGame(){
-  localStorage.setItem(SAVE_KEY,JSON.stringify(game));
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({
+      level,exp,coins,stage,maxHp,attackPower,defense
+    }));
+  }catch(e){console.error("セーブ失敗",e)}
 }
 
-// 画面切り替え
+function loadGame(){
+  try{
+    const data=JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(!data)return;
+    if(Number.isInteger(data.level)&&data.level>=1)level=data.level;
+    if(Number.isInteger(data.exp)&&data.exp>=0)exp=data.exp;
+    if(Number.isInteger(data.coins)&&data.coins>=0)coins=data.coins;
+    if(Number.isInteger(data.stage)&&data.stage>=1)stage=data.stage;
+    if(Number.isInteger(data.maxHp)&&data.maxHp>=1)maxHp=data.maxHp;
+    if(Number.isInteger(data.attackPower)&&data.attackPower>=1)attackPower=data.attackPower;
+    if(Number.isInteger(data.defense)&&data.defense>=0)defense=data.defense;
+    hp=maxHp;
+  }catch(e){console.error("ロード失敗",e)}
+}
+
 function showScreen(id){
-  ["titleScreen","homeScreen","battleScreen","statusScreen"]
-    .forEach(s=>document.getElementById(s).classList.add("hidden"));
-  document.getElementById(id).classList.remove("hidden");
-}
-
-function showHome(){
-  stopTimers();
-  battleActive = false;
-  battleEnding = true;
-  updateHome();
-  showScreen("homeScreen");
-}
-
-function showStatus(){
-  document.getElementById("statusLevel").textContent=game.level;
-  document.getElementById("statusExp").textContent=game.exp;
-  document.getElementById("statusHp").textContent=game.maxHp;
-  document.getElementById("statusAttack").textContent=game.attackPower;
-  document.getElementById("statusDefense").textContent=game.defense;
-  document.getElementById("statusCoins").textContent=game.coins;
-  document.getElementById("statusStage").textContent=game.stage;
-  showScreen("statusScreen");
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
 }
 
 function updateHome(){
-  document.getElementById("homeLevel").textContent=game.level;
-  document.getElementById("homeExp").textContent=
-    game.exp+" / "+(game.level*20);
-  document.getElementById("homeCoins").textContent=game.coins;
-  document.getElementById("homeStage").textContent=game.stage;
-  document.getElementById("homeExpBar").style.width=
-    Math.min(100,game.exp/(game.level*20)*100)+"%";
+  document.getElementById("homeLevel").textContent="レベル："+level;
+  document.getElementById("homeExp").textContent="経験値："+exp+" / "+(level*20);
+  document.getElementById("homeExpBar").style.width=Math.min(100,exp/(level*20)*100)+"%";
+  document.getElementById("homeCoins").textContent="💰 コイン："+coins;
+  document.getElementById("homeStage").textContent="現在のステージ："+stage;
 }
 
-// レベルアップ
-function checkLevelUp(){
-  let count=0;
-  let oldAttack=game.attackPower;
-  let oldHp=game.maxHp;
-  let oldDefense=game.defense;
-
-  while(game.exp >= game.level*20){
-    game.exp-=game.level*20;
-    game.level++;
-    game.maxHp+=10;
-    game.attackPower+=2;
-    game.defense+=1;
-    count++;
-  }
-
-  if(count>0){
-    playerHp=game.maxHp;
-    document.getElementById("newLevelText").textContent=
-      "レベル "+game.level;
-    document.getElementById("growthText").innerHTML=
-      "最大HP：+"+(game.maxHp-oldHp)+"<br>"+
-      "攻撃力：+"+(game.attackPower-oldAttack)+"<br>"+
-      "防御力：+"+(game.defense-oldDefense);
-    document.getElementById("levelPopup").classList.remove("hidden");
-  }
+function updateBattle(){
+  document.getElementById("stageTitle").textContent="STAGE "+stage;
+  document.getElementById("playerHpText").textContent="HP："+hp+" / "+maxHp;
+  document.getElementById("playerHpBar").style.width=Math.max(0,hp/maxHp*100)+"%";
+  document.getElementById("enemyHpText").textContent="敵HP："+enemyHp+" / "+maxEnemyHp;
+  document.getElementById("enemyHpBar").style.width=Math.max(0,enemyHp/maxEnemyHp*100)+"%";
 }
 
-function closeLevelPopup(){
-  document.getElementById("levelPopup").classList.add("hidden");
-  updateHome();
-  saveGame();
+function setBattleStatus(message){
+  document.getElementById("battleStatus").textContent=message;
 }
 
-// タイマー停止
 function stopTimers(){
-  if(autoTimer) clearInterval(autoTimer);
-  if(enemyTimer) clearTimeout(enemyTimer);
-  autoTimer=null;
-  enemyTimer=null;
+  if(enemyTimer){clearTimeout(enemyTimer);enemyTimer=null}
+  if(autoTimer){clearTimeout(autoTimer);autoTimer=null}
+  if(nextBattleTimer){clearTimeout(nextBattleTimer);nextBattleTimer=null}
 }
 
-// 敵を決める
-function createEnemy(){
-  const stage=game.stage;
-  const isBoss=stage%10===0;
-
-  if(isBoss){
-    const bossIndex=(Math.floor(stage/10)-1)%bosses.length;
-    const boss=bosses[bossIndex];
-    const multiplier=1+Math.floor(stage/10)*0.25;
-
-    return {
-      ...boss,
-      hp:Math.floor(boss.hp*multiplier),
-      attack:Math.floor(boss.attack*multiplier),
-      isBoss:true
-    };
-  }
-
-  const index=Math.floor((stage-1)/5)%enemies.length;
-  const enemy=enemies[index];
-  const multiplier=1+Math.floor((stage-1)/5)*0.35;
-
-  return {
-    ...enemy,
-    hp:Math.floor(enemy.hp*multiplier),
-    attack:Math.floor(enemy.attack*multiplier),
-    isBoss:false
-  };
-}
-
-// 戦闘開始
 function startBattle(){
   stopTimers();
   battleEnding=false;
   battleActive=true;
-  playerHp=game.maxHp;
-  currentEnemy=createEnemy();
-  enemyHp=currentEnemy.hp;
-  enemyMaxHp=currentEnemy.hp;
 
-  document.getElementById("battleStage").textContent=
-    "STAGE "+game.stage;
+  isBoss=(stage%10===0);
 
-  document.getElementById("enemyName").textContent=
-    currentEnemy.name;
+  if(isBoss){
+    currentEnemy=bosses[(Math.floor(stage/10)-1)%bosses.length];
+  }else{
+    currentEnemy=enemies[Math.floor((stage-1)/5)%enemies.length];
+  }
 
-  document.getElementById("enemyEmoji").textContent=
-    currentEnemy.emoji;
+  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+  const bossMultiplier=isBoss?1:1;
 
-  document.getElementById("bossTitle").classList.toggle(
-    "hidden",!currentEnemy.isBoss
-  );
+  maxEnemyHp=Math.floor(currentEnemy.hp*difficulty*(isBoss?1:1));
+  if(isBoss)maxEnemyHp=Math.floor(currentEnemy.hp*(1+Math.floor(stage/10)*0.25));
 
-  document.getElementById("battleMessage").textContent=
-    currentEnemy.isBoss
-    ? "強大なボスが現れた！"
-    : "敵が現れた！";
+  enemyHp=maxEnemyHp;
+  hp=maxHp;
 
-  showScreen("battleScreen");
-  updateBattle();
-
-  if(autoBattle) startAuto();
-}
-
-// バトル画面更新
-function updateBattle(){
-  document.getElementById("enemyHpText").textContent=
-    enemyHp+" / "+enemyMaxHp;
-
-  document.getElementById("enemyHpBar").style.width=
-    Math.max(0,enemyHp/enemyMaxHp*100)+"%";
-
-  document.getElementById("playerHpText").textContent=
-    playerHp+" / "+game.maxHp;
-
-  document.getElementById("playerHpBar").style.width=
-    Math.max(0,playerHp/game.maxHp*100)+"%";
-}
-
-// プレイヤー攻撃
-function playerAttack(){
-  if(!battleActive || battleEnding) return;
-
-  enemyHp-=game.attackPower;
-
-  const enemyElement=document.getElementById("enemyEmoji");
-  enemyElement.classList.add("hit");
-  setTimeout(()=>enemyElement.classList.remove("hit"),150);
-
-  document.getElementById("battleMessage").textContent=
-    game.attackPower+" ダメージを与えた！";
+  document.getElementById("enemy").textContent=currentEnemy.emoji;
+  document.getElementById("enemy").classList.toggle("boss-enemy",isBoss);
+  document.getElementById("enemyName").textContent=currentEnemy.name;
+  document.getElementById("enemyType").textContent=currentEnemy.type;
+  document.getElementById("bossTitle").textContent=isBoss?"👑 BOSS BATTLE 👑":"";
 
   updateBattle();
+  setBattleStatus(isBoss?"強敵が現れた！":"戦闘開始！");
+  showScreen("battle");
+
+  autoTimer=setTimeout(()=>{
+    autoTimer=null;
+    attackEnemy();
+  },700);
+}
+
+function attackEnemy(){
+  if(!battleActive||battleEnding)return;
+
+  const player=document.getElementById("player");
+  player.classList.remove("attack");
+  void player.offsetWidth;
+  player.classList.add("attack");
+
+  enemyHp=Math.max(0,enemyHp-attackPower);
+  updateBattle();
+  setBattleStatus("攻撃！ "+attackPower+" ダメージ！");
 
   if(enemyHp<=0){
     winBattle();
     return;
   }
 
-  if(enemyTimer) clearTimeout(enemyTimer);
-  enemyTimer=setTimeout(enemyAttack,450);
+  enemyTimer=setTimeout(()=>{
+    enemyTimer=null;
+    enemyAttack();
+  },700);
 }
 
-// 敵攻撃
 function enemyAttack(){
-  if(!battleActive || battleEnding) return;
+  if(!battleActive||battleEnding)return;
 
-  const damage=Math.max(1,currentEnemy.attack-game.defense);
-  playerHp-=damage;
+  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+  const rawDamage=Math.floor(currentEnemy.attack*difficulty);
+  const damage=Math.max(1,rawDamage-defense);
 
-  document.getElementById("battleMessage").textContent=
-    currentEnemy.name+"の攻撃！ "+damage+" ダメージ！";
-
+  hp=Math.max(0,hp-damage);
   updateBattle();
+  setBattleStatus(currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
 
-  if(playerHp<=0){
+  if(hp<=0){
     loseBattle();
+    return;
   }
-}
 
-// オートバトル
-function startAuto(){
-  stopTimers();
-  if(!battleActive || battleEnding) return;
-
-  autoTimer=setInterval(()=>{
-    if(!battleActive || battleEnding) return;
-    playerAttack();
-  },1200);
-}
-
-function toggleAuto(){
-  autoBattle=!autoBattle;
-  document.getElementById("autoButton").textContent=
-    "オートバトル："+(autoBattle?"ON":"OFF");
-
-  if(autoBattle && battleActive){
-    startAuto();
-  }else{
-    if(autoTimer) clearInterval(autoTimer);
+  autoTimer=setTimeout(()=>{
     autoTimer=null;
-  }
+    attackEnemy();
+  },500);
 }
 
-// 勝利
 function winBattle(){
-  if(battleEnding) return;
+  if(battleEnding)return;
   battleEnding=true;
   battleActive=false;
   stopTimers();
 
-  let coins=5+Math.floor(game.stage/10);
-  let exp=10+Math.floor(game.stage/10);
+  let rewardCoins=5+Math.floor(stage/10);
+  let rewardExp=10+Math.floor(stage/10);
 
-  if(currentEnemy.isBoss){
-    coins=50+game.stage;
-    exp=100+game.stage*2;
+  if(isBoss){
+    rewardCoins=50+stage*2;
+    rewardExp=100+stage*3;
   }
 
-  game.coins+=coins;
-  game.exp+=exp;
+  coins+=rewardCoins;
+  exp+=rewardExp;
 
-  const defeatedStage=game.stage;
-  game.stage++;
-
-  document.getElementById("battleMessage").textContent=
-    currentEnemy.isBoss
-    ? "ボス撃破！！ 豪華報酬を獲得！"
-    : "勝利！";
+  const defeatedStage=stage;
+  stage++;
 
   checkLevelUp();
   saveGame();
   updateHome();
 
-  setTimeout(()=>{
-    if(!document.getElementById("levelPopup").classList.contains("hidden")){
-      showScreen("homeScreen");
-    }else{
-      showHome();
+  setBattleStatus(isBoss?"👑 ボス撃破！！":"🎉 勝利！");
+  
+  nextBattleTimer=setTimeout(()=>{
+    nextBattleTimer=null;
+    if(document.getElementById("battle").classList.contains("active")){
+      startBattle();
     }
-    alert(
-      "STAGE "+defeatedStage+" クリア！\n"+
-      "EXP："+exp+"\n"+
-      "コイン："+coins+
-      (currentEnemy.isBoss?"\n👑 ボス撃破報酬！":"")
-    );
+  },1800);
+}
+
+function loseBattle(){
+  if(battleEnding)return;
+  battleEnding=true;
+  battleActive=false;
+  stopTimers();
+  saveGame();
+  updateHome();
+  setBattleStatus("💀 敗北...");
+
+  setTimeout(()=>{
+    if(!document.getElementById("battle").classList.contains("active"))return;
+    alert("敗北してしまった！\nステージは進みません。");
+    showScreen("home");
   },500);
 }
 
-// 敗北
-function loseBattle(){
-  if(battleEnding) return;
-  battleEnding=true;
-  battleActive=false;
-  stopTimers();
-  saveGame();
+function checkLevelUp(){
+  let gained=0;
 
-  setTimeout(()=>{
-    alert("敗北してしまった……\nステージは進みません。");
-    showHome();
-  },300);
+  while(exp>=level*20){
+    exp-=level*20;
+    level++;
+    maxHp+=10;
+    attackPower+=2;
+    defense++;
+    gained++;
+  }
+
+  if(gained>0){
+    hp=maxHp;
+    document.getElementById("newLevel").textContent="Lv."+level;
+    document.getElementById("growthText").innerHTML=
+      "❤️ 最大HP +"+(gained*10)+"<br>"+
+      "⚔️ 攻撃力 +"+(gained*2)+"<br>"+
+      "🛡️ 防御力 +"+gained;
+    document.getElementById("levelOverlay").classList.add("show");
+  }
 }
 
-// ホームに戻る
+function closeLevelUp(){
+  document.getElementById("levelOverlay").classList.remove("show");
+  updateHome();
+  updateBattle();
+  saveGame();
+}
+
+function showStatus(){
+  document.getElementById("statusLevel").textContent="レベル："+level;
+  document.getElementById("statusHp").textContent="最大HP："+maxHp;
+  document.getElementById("statusAttack").textContent="攻撃力："+attackPower;
+  document.getElementById("statusDefense").textContent="防御力："+defense;
+  document.getElementById("statusExp").textContent="経験値："+exp+" / "+(level*20);
+  showScreen("status");
+}
+
 function goHome(){
-  if(!battleActive) return;
+  stopTimers();
   battleActive=false;
   battleEnding=true;
-  stopTimers();
-  saveGame();
-  showHome();
+  updateHome();
+  showScreen("home");
 }
 
-// 初期化
 loadGame();
+updateHome();
+saveGame();
 </script>
 </body>
 </html>
