@@ -1,7 +1,5 @@
 
 <!DOCTYPE html>
-<html 
-<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
@@ -16,6 +14,7 @@ header{padding:18px;text-align:center;background:#263449;font-size:22px;font-wei
 .panel{background:#253449;border-radius:15px;padding:18px;margin:14px 0}
 button{width:100%;padding:15px;margin:7px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:17px;font-weight:bold}
 button:active{transform:scale(.97)}
+button:disabled{opacity:.35}
 .bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin-top:7px}
 .fill{height:100%;width:100%;transition:width .2s}
 .hp{background:#ef4444}
@@ -38,6 +37,14 @@ button:active{transform:scale(.97)}
 .boss-enemy{font-size:95px!important;filter:drop-shadow(0 0 12px #ef4444)}
 .auto-label{text-align:center;color:#86efac;font-weight:bold;font-size:14px}
 .small{font-size:13px;color:#cbd5e1}
+.stage-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:15px}
+.stage-button{padding:13px 3px;margin:0;font-size:15px;background:#475569;color:white}
+.stage-button.selected{background:#e6a23c;color:#20170b;outline:3px solid #fde047}
+.stage-button.boss-stage{background:#713f12;color:#fde68a}
+.stage-button.boss-stage.selected{background:#e6a23c;color:#20170b}
+.page-controls{display:flex;gap:8px}
+.page-controls button{flex:1}
+.selected-info{text-align:center;line-height:1.9;margin-top:15px}
 </style>
 </head>
 <body>
@@ -52,6 +59,7 @@ button:active{transform:scale(.97)}
     <div class="bar"><div id="homeExpBar" class="fill exp"></div></div>
     <p id="homeCoins"></p>
     <p id="homeStage"></p>
+    <p id="homeCleared"></p>
     <hr>
     <h3>⚡ スタミナ</h3>
     <p id="staminaText"></p>
@@ -63,8 +71,27 @@ button:active{transform:scale(.97)}
     <div class="character">🧙</div>
     <h3 style="text-align:center">冒険者</h3>
   </div>
-  <button onclick="startBattle()">⚔️ 冒険に出発</button>
+  <button onclick="openStageSelect()">🗺️ ステージ選択</button>
   <button onclick="showStatus()">📊 ステータス</button>
+</div>
+
+<div id="stageSelect" class="screen">
+  <div class="panel">
+    <h2>🗺️ ステージ選択</h2>
+    <p id="stageProgress"></p>
+    <p class="small">クリア済みのステージと、次に挑戦するステージを選べます。</p>
+    <div class="page-controls">
+      <button id="prevPage" onclick="changeStagePage(-1)">◀ 前へ</button>
+      <button id="nextPage" onclick="changeStagePage(1)">次へ ▶</button>
+    </div>
+    <p id="pageText" style="text-align:center"></p>
+    <div id="stageGrid" class="stage-grid"></div>
+    <div class="selected-info">
+      <div id="selectedStageInfo"></div>
+      <button onclick="startSelectedStage()">⚔️ このステージに挑戦</button>
+    </div>
+  </div>
+  <button onclick="goHome()">🏠 ホームに戻る</button>
 </div>
 
 <div id="battle" class="screen">
@@ -119,6 +146,11 @@ let battleActive=false,battleEnding=false;
 let enemyTimer=null,autoTimer=null,nextBattleTimer=null;
 let currentEnemy=null,isBoss=false;
 
+let battleStage=1;
+let selectedStage=1;
+let stagePage=0;
+const STAGES_PER_PAGE=20;
+
 const SAVE_KEY="fantasyRpgSave";
 const MAX_STAMINA=100;
 const RECOVERY_TIME=5*60*1000;
@@ -156,8 +188,8 @@ function updateStamina(){
   if(stamina>=MAX_STAMINA)lastStaminaTime=now;
 }
 
-function staminaCost(){
-  return stage%10===0?15:5;
+function staminaCost(targetStage){
+  return targetStage%10===0?15:5;
 }
 
 function updateStaminaDisplay(){
@@ -218,12 +250,85 @@ function updateHome(){
   document.getElementById("homeExp").textContent="経験値："+exp+" / "+(level*20);
   document.getElementById("homeExpBar").style.width=Math.min(100,exp/(level*20)*100)+"%";
   document.getElementById("homeCoins").textContent="💰 コイン："+coins;
-  document.getElementById("homeStage").textContent="現在のステージ："+stage;
+  document.getElementById("homeStage").textContent="次のステージ："+stage;
+  document.getElementById("homeCleared").textContent="🏆 最高クリアステージ："+(stage-1);
   updateStaminaDisplay();
 }
 
+function openStageSelect(){
+  selectedStage=stage;
+  stagePage=Math.floor((selectedStage-1)/STAGES_PER_PAGE);
+  renderStageSelect();
+  showScreen("stageSelect");
+}
+
+function changeStagePage(direction){
+  const maxPage=Math.floor((stage-1)/STAGES_PER_PAGE);
+  stagePage=Math.max(0,Math.min(maxPage,stagePage+direction));
+  renderStageSelect();
+}
+
+function selectStage(number){
+  if(number<1||number>stage)return;
+  selectedStage=number;
+  renderStageSelect();
+}
+
+function renderStageSelect(){
+  const maxPage=Math.floor((stage-1)/STAGES_PER_PAGE);
+  stagePage=Math.max(0,Math.min(maxPage,stagePage));
+
+  const start=stagePage*STAGES_PER_PAGE+1;
+  const end=Math.min(start+STAGES_PER_PAGE-1,stage);
+
+  document.getElementById("stageProgress").textContent=
+    "🏆 最高クリア："+(stage-1)+"　｜　次の挑戦："+stage;
+  document.getElementById("pageText").textContent=
+    "ステージ "+start+" ～ "+end;
+
+  document.getElementById("prevPage").disabled=stagePage===0;
+  document.getElementById("nextPage").disabled=stagePage>=maxPage;
+
+  const grid=document.getElementById("stageGrid");
+  grid.innerHTML="";
+
+  for(let number=start;number<=end;number++){
+    const button=document.createElement("button");
+    const boss=number%10===0;
+    button.className="stage-button"+(boss?" boss-stage":"")+
+      (number===selectedStage?" selected":"");
+    button.textContent=boss?"👑 "+number:number;
+    button.onclick=()=>selectStage(number);
+    grid.appendChild(button);
+  }
+
+  const boss=selectedStage%10===0;
+  const cleared=selectedStage<stage;
+  document.getElementById("selectedStageInfo").innerHTML=
+    "<strong>選択中：STAGE "+selectedStage+"</strong><br>"+
+    (boss?"👑 ボスステージ":"⚔️ 通常ステージ")+"<br>"+
+    (cleared?"✅ クリア済み・再挑戦":"🆕 初挑戦")+"<br>"+
+    "必要スタミナ："+staminaCost(selectedStage);
+}
+
+function startSelectedStage(){
+  updateStamina();
+  const cost=staminaCost(selectedStage);
+
+  if(stamina<cost){
+    updateStaminaDisplay();
+    alert("スタミナが足りない！\n回復するまで待とう！");
+    return;
+  }
+
+  battleStage=selectedStage;
+  stamina-=cost;
+  saveGame();
+  beginBattle();
+}
+
 function updateBattle(){
-  document.getElementById("stageTitle").textContent="STAGE "+stage;
+  document.getElementById("stageTitle").textContent="STAGE "+battleStage;
   document.getElementById("battleStamina").textContent="⚡ スタミナ："+stamina;
   document.getElementById("playerHpText").textContent="HP："+hp+" / "+maxHp;
   document.getElementById("playerHpBar").style.width=Math.max(0,hp/maxHp*100)+"%";
@@ -241,36 +346,21 @@ function stopTimers(){
   if(nextBattleTimer){clearTimeout(nextBattleTimer);nextBattleTimer=null}
 }
 
-function startBattle(){
-  updateStamina();
-  const cost=staminaCost();
-
-  if(stamina<cost){
-    updateHome();
-    alert("スタミナが足りない！\n回復するまで待とう！");
-    return;
-  }
-
-  stamina-=cost;
-  saveGame();
-  beginBattle();
-}
-
 function beginBattle(){
   stopTimers();
   battleEnding=false;
   battleActive=true;
 
-  isBoss=(stage%10===0);
+  isBoss=(battleStage%10===0);
   if(isBoss){
-    currentEnemy=bosses[(Math.floor(stage/10)-1)%bosses.length];
+    currentEnemy=bosses[(Math.floor(battleStage/10)-1)%bosses.length];
   }else{
-    currentEnemy=enemies[Math.floor((stage-1)/5)%enemies.length];
+    currentEnemy=enemies[Math.floor((battleStage-1)/5)%enemies.length];
   }
 
-  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+  const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
   maxEnemyHp=isBoss
-    ?Math.floor(currentEnemy.hp*(1+Math.floor(stage/10)*0.25))
+    ?Math.floor(currentEnemy.hp*(1+Math.floor(battleStage/10)*0.25))
     :Math.floor(currentEnemy.hp*difficulty);
 
   enemyHp=maxEnemyHp;
@@ -318,7 +408,7 @@ function attackEnemy(){
 function enemyAttack(){
   if(!battleActive||battleEnding)return;
 
-  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+  const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
   const damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-defense);
 
   hp=Math.max(0,hp-damage);
@@ -342,17 +432,23 @@ function winBattle(){
   battleActive=false;
   stopTimers();
 
-  let rewardCoins=5+Math.floor(stage/10);
-  let rewardExp=10+Math.floor(stage/10);
+  let rewardCoins=5+Math.floor(battleStage/10);
+  let rewardExp=10+Math.floor(battleStage/10);
 
   if(isBoss){
-    rewardCoins=50+stage*2;
-    rewardExp=100+stage*3;
+    rewardCoins=50+battleStage*2;
+    rewardExp=100+battleStage*3;
   }
 
   coins+=rewardCoins;
   exp+=rewardExp;
-  stage++;
+
+  // 新しいステージを初めてクリアした場合だけ進行記録を更新
+  if(battleStage===stage){
+    stage++;
+    // 次のステージへ自動で進む
+    battleStage=stage;
+  }
 
   checkLevelUp();
   saveGame();
@@ -363,8 +459,10 @@ function winBattle(){
     nextBattleTimer=null;
     if(document.getElementById("battle").classList.contains("active")){
       updateStamina();
-      if(stamina>=staminaCost()){
-        stamina-=staminaCost();
+      const cost=staminaCost(battleStage);
+
+      if(stamina>=cost){
+        stamina-=cost;
         saveGame();
         beginBattle();
       }else{
