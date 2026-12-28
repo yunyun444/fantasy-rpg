@@ -6,12 +6,14 @@
 <title>Fantasy RPG</title>
 <style>
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
   background: #17172b;
   color: white;
   font-family: sans-serif;
 }
+
 .screen {
   min-height: 100vh;
   padding: 22px 16px;
@@ -21,8 +23,11 @@ body {
   justify-content: center;
   text-align: center;
 }
+
 .hidden { display: none !important; }
+
 h1 { color: #f5d58a; }
+
 .panel {
   width: 100%;
   max-width: 430px;
@@ -32,6 +37,7 @@ h1 { color: #f5d58a; }
   border: 1px solid #444463;
   border-radius: 16px;
 }
+
 button {
   width: 100%;
   max-width: 320px;
@@ -44,10 +50,12 @@ button {
   font-size: 17px;
   font-weight: bold;
 }
+
 .primary {
   background: #d7b76c;
   color: #241b0c;
 }
+
 .status {
   display: flex;
   justify-content: space-around;
@@ -55,6 +63,15 @@ button {
   flex-wrap: wrap;
   color: #f5d58a;
 }
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 4px;
+  border-bottom: 1px solid #444463;
+  font-size: 17px;
+}
+
 .battle-field {
   width: 100%;
   max-width: 430px;
@@ -67,10 +84,12 @@ button {
   justify-content: space-around;
   overflow: hidden;
 }
+
 .character {
   font-size: 76px;
   display: inline-block;
 }
+
 .player { animation: idle 1.5s infinite ease-in-out; }
 .enemy { animation: bounce 1s infinite ease-in-out; }
 .attack { animation: attack .35s ease-in-out; }
@@ -79,16 +98,20 @@ button {
 @keyframes idle {
   50% { transform: translateY(-8px); }
 }
+
 @keyframes bounce {
   50% { transform: translateY(-12px) scale(1.06); }
 }
+
 @keyframes attack {
   50% { transform: translateX(65px) scale(1.15); }
 }
+
 @keyframes hit {
   25% { transform: translateX(-12px) rotate(-12deg); }
   75% { transform: translateX(12px) rotate(12deg); }
 }
+
 .hp-bg {
   width: 100%;
   height: 13px;
@@ -96,12 +119,14 @@ button {
   border-radius: 20px;
   overflow: hidden;
 }
+
 .hp-fill {
   height: 100%;
   background: #e34c59;
   width: 100%;
   transition: width .25s;
 }
+
 .message {
   min-height: 28px;
   color: #f5d58a;
@@ -109,6 +134,7 @@ button {
 }
 </style>
 </head>
+
 <body>
 
 <section id="titleScreen" class="screen">
@@ -125,6 +151,7 @@ button {
 
 <section id="homeScreen" class="screen hidden">
   <h1>ホーム</h1>
+
   <div class="panel">
     <h2>冒険者</h2>
     <div class="status">
@@ -133,20 +160,51 @@ button {
       <span>コイン <b id="coins">0</b></span>
     </div>
   </div>
+
   <div class="panel">
     <h2>冒険の準備</h2>
     <p>現在のステージ：<b id="stage">1</b></p>
     <button class="primary" onclick="startBattle()">
       ステージに挑戦
     </button>
+    <button onclick="showStats()">ステータス</button>
   </div>
+</section>
+
+<section id="statsScreen" class="screen hidden">
+  <h1>ステータス</h1>
+
+  <div class="panel">
+    <h2>冒険者</h2>
+    <p>レベル：Lv.<b id="statsLevel">1</b></p>
+    <div class="stat-row">
+      <span>最大HP</span>
+      <b id="maxHp">100</b>
+    </div>
+    <div class="stat-row">
+      <span>攻撃力</span>
+      <b id="attackPower">10</b>
+    </div>
+    <div class="stat-row">
+      <span>防御力</span>
+      <b id="defense">5</b>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>成長について</h3>
+    <p>レベルアップすると能力が上昇する。</p>
+    <p>最大HP +10 / 攻撃力 +2 / 防御力 +1</p>
+  </div>
+
+  <button class="primary" onclick="goHome()">ホームに戻る</button>
 </section>
 
 <section id="battleScreen" class="screen hidden">
   <h2>STAGE <span id="battleStage">1</span></h2>
 
   <div class="panel">
-    <p>敵モンスター：<b id="enemyName">スライム</b></p>
+    <p>敵モンスター：スライム</p>
     <div class="hp-bg">
       <div id="enemyHpBar" class="hp-fill"></div>
     </div>
@@ -162,12 +220,13 @@ button {
 
   <div class="panel">
     <p>プレイヤー Lv.<b id="battleLevel">1</b></p>
-    <p>攻撃力：10</p>
+    <p>攻撃力：<b id="battleAttack">10</b></p>
   </div>
 
   <button id="attackButton" class="primary" onclick="attack()">
     攻撃する！
   </button>
+
   <button id="homeButton" onclick="goHome()" class="hidden">
     ホームに戻る
   </button>
@@ -178,14 +237,32 @@ let level = 1;
 let exp = 0;
 let coins = 0;
 let stage = 1;
+
+let maxHp = 100;
+let attackPower = 10;
+let defense = 5;
+
 let enemyHp = 60;
 let maxEnemyHp = 60;
 let battleRunning = false;
-let attackTimer = null;
 
 function startGame() {
   document.getElementById("titleScreen").classList.add("hidden");
   document.getElementById("homeScreen").classList.remove("hidden");
+  updateStatus();
+}
+
+function showStats() {
+  document.getElementById("homeScreen").classList.add("hidden");
+  document.getElementById("statsScreen").classList.remove("hidden");
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById("statsLevel").textContent = level;
+  document.getElementById("maxHp").textContent = maxHp;
+  document.getElementById("attackPower").textContent = attackPower;
+  document.getElementById("defense").textContent = defense;
 }
 
 function startBattle() {
@@ -198,11 +275,11 @@ function startBattle() {
 
   document.getElementById("battleStage").textContent = stage;
   document.getElementById("battleLevel").textContent = level;
-  document.getElementById("enemyName").textContent = "スライム";
-  document.getElementById("player").textContent = "🛡️";
-  document.getElementById("enemy").textContent = "🟢";
-  document.getElementById("enemy").className = "character enemy";
+  document.getElementById("battleAttack").textContent = attackPower;
+
   document.getElementById("player").className = "character player";
+  document.getElementById("enemy").className = "character enemy";
+
   document.getElementById("attackButton").classList.remove("hidden");
   document.getElementById("homeButton").classList.add("hidden");
 
@@ -223,14 +300,14 @@ function attack() {
   player.classList.add("attack");
 
   setTimeout(function() {
-    enemyHp -= 10;
+    enemyHp -= attackPower;
 
     enemy.classList.remove("hit");
     void enemy.offsetWidth;
     enemy.classList.add("hit");
 
     updateEnemyHp();
-    showMessage("攻撃！ 10ダメージ！");
+    showMessage("攻撃！ " + attackPower + "ダメージ！");
 
     if (enemyHp <= 0) {
       winBattle();
@@ -250,15 +327,20 @@ function updateEnemyHp() {
 
 function winBattle() {
   battleRunning = true;
-  showMessage("敵を倒した！ EXPとコインを獲得！");
-
   exp += 10;
   coins += 5;
+
+  showMessage("敵を倒した！ EXPとコインを獲得！");
 
   if (exp >= level * 20) {
     exp -= level * 20;
     level++;
-    showMessage("レベルアップ！ Lv." + level);
+
+    maxHp += 10;
+    attackPower += 2;
+    defense += 1;
+
+    showMessage("レベルアップ！ 能力が上昇した！");
   }
 
   stage++;
@@ -267,6 +349,7 @@ function winBattle() {
   document.getElementById("homeButton").classList.remove("hidden");
 
   updateStatus();
+  updateStats();
 }
 
 function updateStatus() {
@@ -282,6 +365,7 @@ function showMessage(message) {
 
 function goHome() {
   document.getElementById("battleScreen").classList.add("hidden");
+  document.getElementById("statsScreen").classList.add("hidden");
   document.getElementById("homeScreen").classList.remove("hidden");
   updateStatus();
 }
