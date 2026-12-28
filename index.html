@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -42,6 +41,7 @@ button:disabled{opacity:.35}
 .stage-button.selected{background:#e6a23c;color:#20170b;outline:3px solid #fde047}
 .stage-button.boss-stage{background:#713f12;color:#fde68a}
 .stage-button.boss-stage.selected{background:#e6a23c;color:#20170b}
+.stage-button.cleared-stage{border:2px solid #22c55e}
 .page-controls{display:flex;gap:8px}
 .page-controls button{flex:1}
 .selected-info{text-align:center;line-height:1.9;margin-top:15px}
@@ -67,6 +67,7 @@ button:disabled{opacity:.35}
 .enhance-button{background:#7c3aed;color:white}
 .shop-button{background:#0e7490;color:white}
 .material-text{color:#86efac;font-weight:bold}
+.first-reward{color:#fde68a;font-weight:bold}
 </style>
 </head>
 <body>
@@ -219,6 +220,9 @@ let stamina=100;
 let lastStaminaTime=Date.now();
 let materials=0;
 
+// 初回クリア済みステージを記録
+let clearedStages=[];
+
 const slots=[
 {key:"weapon",name:"武器",emoji:"⚔️"},
 {key:"head",name:"頭",emoji:"🪖"},
@@ -318,7 +322,8 @@ function saveGame(){
     updateStamina();
     localStorage.setItem(SAVE_KEY,JSON.stringify({
       level,exp,coins,stage,maxHp,attackPower,defense,
-      stamina,lastStaminaTime,inventory,equipped,nextItemId,materials
+      stamina,lastStaminaTime,inventory,equipped,nextItemId,materials,
+      clearedStages
     }));
   }catch(e){console.error("セーブ失敗",e)}
 }
@@ -342,6 +347,16 @@ function loadGame(){
       slots.forEach(slot=>{equipped[slot.key]=data.equipped[slot.key]||null});
     }
     if(Number.isInteger(data.nextItemId)&&data.nextItemId>0)nextItemId=data.nextItemId;
+
+    // 初回クリア記録をロード
+    if(Array.isArray(data.clearedStages)){
+      clearedStages=[...new Set(
+        data.clearedStages.filter(n=>Number.isInteger(n)&&n>=1)
+      )];
+    }else{
+      // 旧バージョンのセーブデータとの互換性
+      clearedStages=Array.from({length:stage-1},(_,i)=>i+1);
+    }
 
     inventory.forEach(item=>{
       if(typeof item.level!=="number")item.level=0;
@@ -404,18 +419,27 @@ function renderStageSelect(){
   const grid=document.getElementById("stageGrid");
   grid.innerHTML="";
   for(let number=start;number<=end;number++){
-    const button=document.createElement("button");
     const boss=number%10===0;
+    const cleared=clearedStages.includes(number);
+    const button=document.createElement("button");
     button.className="stage-button"+(boss?" boss-stage":"")+
-      (number===selectedStage?" selected":"");
-    button.textContent=boss?"👑 "+number:number;
+      (number===selectedStage?" selected":"")+
+      (cleared?" cleared-stage":"");
+    button.textContent=(boss?"👑 ":"")+(cleared?"✓ ":"")+number;
     button.onclick=()=>selectStage(number);
     grid.appendChild(button);
   }
+
+  const alreadyCleared=clearedStages.includes(selectedStage);
+  const firstReward=selectedStage%10===0
+    ?"💰 150コイン ＋ 🔨 強化素材10個"
+    :"💰 30コイン ＋ 🔨 強化素材2個";
+
   document.getElementById("selectedStageInfo").innerHTML=
     "<strong>選択中：STAGE "+selectedStage+"</strong><br>"+
     (selectedStage%10===0?"👑 ボスステージ":"⚔️ 通常ステージ")+"<br>"+
-    (selectedStage<stage?"✅ クリア済み・再挑戦":"🆕 初挑戦")+"<br>"+
+    (alreadyCleared?"✅ 初回報酬受取済み":"🎁 初回クリア報酬あり")+"<br>"+
+    (alreadyCleared?"報酬獲得済み":firstReward)+"<br>"+
     "必要スタミナ："+staminaCost(selectedStage);
 }
 function startSelectedStage(){
@@ -713,11 +737,13 @@ function enemyAttack(){
   if(hp<=0){loseBattle();return}
   autoTimer=setTimeout(()=>{autoTimer=null;attackEnemy()},500);
 }
+
 function winBattle(){
   if(battleEnding)return;
   battleEnding=true;
   battleActive=false;
   stopTimers();
+
   let rewardCoins=5+Math.floor(battleStage/10);
   let rewardExp=10+Math.floor(battleStage/10);
   if(isBoss){
@@ -729,6 +755,22 @@ function winBattle(){
 
   const materialGain=isBoss?5+Math.floor(battleStage/10):1;
   materials+=materialGain;
+
+  // 初回クリア報酬
+  let firstClearMessage="";
+  if(!clearedStages.includes(battleStage)){
+    clearedStages.push(battleStage);
+
+    const bonusCoins=isBoss?150:30;
+    const bonusMaterials=isBoss?10:2;
+
+    coins+=bonusCoins;
+    materials+=bonusMaterials;
+
+    firstClearMessage=
+      " 🎁 初回クリア報酬！ コイン+"+
+      bonusCoins+" 素材+"+bonusMaterials;
+  }
 
   let dropMessage="";
   if(isBoss){
@@ -743,11 +785,13 @@ function winBattle(){
     stage++;
     battleStage=stage;
   }
+
   checkLevelUp();
   saveGame();
   updateHome();
+
   setBattleStatus((isBoss?"👑 ボス撃破！！":"🎉 勝利！")+
-    " 素材+"+materialGain+dropMessage);
+    " 素材+"+materialGain+firstClearMessage+dropMessage);
 
   nextBattleTimer=setTimeout(()=>{
     nextBattleTimer=null;
@@ -768,6 +812,7 @@ function winBattle(){
     }
   },2200);
 }
+
 function loseBattle(){
   if(battleEnding)return;
   battleEnding=true;
