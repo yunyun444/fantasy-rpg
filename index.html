@@ -68,6 +68,17 @@ button:disabled{opacity:.35}
 .shop-button{background:#0e7490;color:white}
 .material-text{color:#86efac;font-weight:bold}
 .first-reward{color:#fde68a;font-weight:bold}
+.gem-text{color:#f0abfc;font-weight:bold}
+.quest-card{background:#1e293b;border-radius:12px;padding:15px;margin:12px 0;border-left:4px solid #a78bfa}
+.quest-card.completed{border-color:#22c55e}
+.quest-card.claimed{border-color:#64748b;opacity:.75}
+.quest-title{font-size:17px;font-weight:bold;margin-bottom:8px}
+.quest-progress{font-size:13px;color:#cbd5e1;margin:8px 0}
+.quest-reward{color:#fde68a;font-size:14px;margin:8px 0}
+.quest-bar{height:9px;background:#475569;border-radius:20px;overflow:hidden;margin:8px 0}
+.quest-fill{height:100%;background:#a78bfa;transition:width .2s}
+.quest-card.completed .quest-fill{background:#22c55e}
+.quest-card button{margin-top:8px}
 </style>
 </head>
 <body>
@@ -82,6 +93,7 @@ button:disabled{opacity:.35}
     <div class="bar"><div id="homeExpBar" class="fill exp"></div></div>
     <p id="homeCoins"></p>
     <p id="homeMaterials"></p>
+    <p id="homeGems" class="gem-text"></p>
     <p id="homeStage"></p>
     <p id="homeCleared"></p>
     <hr>
@@ -96,11 +108,23 @@ button:disabled{opacity:.35}
     <h3 style="text-align:center">冒険者</h3>
   </div>
   <button onclick="openStageSelect()">🗺️ ステージ選択</button>
+  <button onclick="openDailyQuests()">📜 デイリークエスト</button>
   <button onclick="openEquipment()">🛡️ 装備・所持品</button>
   <button class="shop-button" onclick="openShop()">🏪 装備ショップ</button>
   <button onclick="showStatus()">📊 ステータス</button>
   <button class="dev-button" onclick="devRecoverStamina()">⚡ 開発用：スタミナ全回復</button>
   <p class="small" style="text-align:center">※開発段階限定。正式リリース前に削除予定。</p>
+</div>
+
+<div id="dailyQuests" class="screen">
+  <div class="panel">
+    <h2>📜 デイリークエスト</h2>
+    <p class="small">毎日更新されるクエストに挑戦しよう！</p>
+    <p id="dailyDate"></p>
+    <p id="dailyGems" class="gem-text"></p>
+    <div id="dailyQuestList"></div>
+  </div>
+  <button onclick="goHome()">🏠 ホームに戻る</button>
 </div>
 
 <div id="stageSelect" class="screen">
@@ -219,9 +243,189 @@ const RECOVERY_TIME=5*60*1000;
 let stamina=100;
 let lastStaminaTime=Date.now();
 let materials=0;
+let gems=0;
 
 // 初回クリア済みステージを記録
 let clearedStages=[];
+
+// デイリークエストの進捗
+let dailyProgress={
+  date:"",
+  clear:0,
+  boss:0,
+  materials:0,
+  claimed:[]
+};
+
+const dailyQuestDefinitions=[
+  {
+    id:"clear",
+    title:"⚔️ ステージを3回クリア",
+    description:"ステージを3回クリアしよう！",
+    target:3,
+    progressKey:"clear",
+    rewardCoins:100,
+    rewardMaterials:2,
+    rewardGems:2
+  },
+  {
+    id:"boss",
+    title:"👑 ボスを1体撃破",
+    description:"ボスステージをクリアしよう！",
+    target:1,
+    progressKey:"boss",
+    rewardCoins:150,
+    rewardMaterials:3,
+    rewardGems:3
+  },
+  {
+    id:"materials",
+    title:"🔨 強化素材を5個獲得",
+    description:"冒険や装備分解で素材を集めよう！",
+    target:5,
+    progressKey:"materials",
+    rewardCoins:80,
+    rewardMaterials:0,
+    rewardGems:2
+  }
+];
+
+function getTodayKey(){
+  const now=new Date();
+  const year=now.getFullYear();
+  const month=String(now.getMonth()+1).padStart(2,"0");
+  const day=String(now.getDate()).padStart(2,"0");
+  return year+"-"+month+"-"+day;
+}
+
+function ensureDailyQuests(){
+  const today=getTodayKey();
+
+  if(dailyProgress.date!==today){
+    dailyProgress={
+      date:today,
+      clear:0,
+      boss:0,
+      materials:0,
+      claimed:[]
+    };
+    saveGame();
+  }
+
+  if(!Array.isArray(dailyProgress.claimed)){
+    dailyProgress.claimed=[];
+  }
+}
+
+function addDailyProgress(type,amount){
+  ensureDailyQuests();
+
+  if(!Number.isFinite(amount)||amount<=0)return;
+
+  if(type==="clear"){
+    dailyProgress.clear+=amount;
+  }else if(type==="boss"){
+    dailyProgress.boss+=amount;
+  }else if(type==="materials"){
+    dailyProgress.materials+=amount;
+  }
+
+  saveGame();
+}
+
+function openDailyQuests(){
+  ensureDailyQuests();
+  renderDailyQuests();
+  showScreen("dailyQuests");
+}
+
+function renderDailyQuests(){
+  ensureDailyQuests();
+
+  document.getElementById("dailyDate").textContent=
+    "📅 今日："+dailyProgress.date;
+
+  document.getElementById("dailyGems").textContent=
+    "💎 所持ジェム："+gems;
+
+  const list=document.getElementById("dailyQuestList");
+  list.innerHTML="";
+
+  dailyQuestDefinitions.forEach(quest=>{
+    const progress=Math.min(
+      dailyProgress[quest.progressKey]||0,
+      quest.target
+    );
+
+    const completed=progress>=quest.target;
+    const claimed=dailyProgress.claimed.includes(quest.id);
+
+    const card=document.createElement("div");
+    card.className="quest-card"+
+      (completed?" completed":"")+
+      (claimed?" claimed":"");
+
+    const rewardText=
+      "💰 "+quest.rewardCoins+"コイン"+
+      (quest.rewardMaterials>0
+        ?"　🔨 素材"+quest.rewardMaterials
+        :"")+
+      "　💎 "+quest.rewardGems+"ジェム";
+
+    let buttonText="未達成";
+    if(claimed)buttonText="✅ 受取済み";
+    else if(completed)buttonText="🎁 報酬を受け取る";
+
+    card.innerHTML=`
+      <div class="quest-title">${quest.title}</div>
+      <div class="small">${quest.description}</div>
+      <div class="quest-progress">${progress} / ${quest.target}</div>
+      <div class="quest-bar">
+        <div class="quest-fill" style="width:${progress/quest.target*100}%"></div>
+      </div>
+      <div class="quest-reward">${rewardText}</div>
+      <button ${(!completed||claimed)?"disabled":""}
+        onclick="claimDailyQuest('${quest.id}')">${buttonText}</button>
+    `;
+
+    list.appendChild(card);
+  });
+}
+
+function claimDailyQuest(id){
+  ensureDailyQuests();
+
+  const quest=dailyQuestDefinitions.find(q=>q.id===id);
+  if(!quest)return;
+
+  if(dailyProgress.claimed.includes(id)){
+    alert("この報酬は受取済みです！");
+    return;
+  }
+
+  const progress=dailyProgress[quest.progressKey]||0;
+  if(progress<quest.target){
+    alert("まだクエストを達成していません！");
+    return;
+  }
+
+  dailyProgress.claimed.push(id);
+
+  coins+=quest.rewardCoins;
+  materials+=quest.rewardMaterials;
+  gems+=quest.rewardGems;
+
+  saveGame();
+  updateHome();
+  renderDailyQuests();
+
+  alert(
+    "🎉 クエスト報酬を獲得！\n"+
+    "💰 コイン+"+quest.rewardCoins+"\n"+
+    "🔨 強化素材+"+quest.rewardMaterials+"\n"+
+    "💎 ジェム+"+quest.rewardGems
+  );
+}
 
 const slots=[
 {key:"weapon",name:"武器",emoji:"⚔️"},
@@ -323,7 +527,7 @@ function saveGame(){
     localStorage.setItem(SAVE_KEY,JSON.stringify({
       level,exp,coins,stage,maxHp,attackPower,defense,
       stamina,lastStaminaTime,inventory,equipped,nextItemId,materials,
-      clearedStages
+      clearedStages,gems,dailyProgress
     }));
   }catch(e){console.error("セーブ失敗",e)}
 }
@@ -342,20 +546,31 @@ function loadGame(){
     if(Number.isInteger(data.stamina)&&data.stamina>=0)stamina=Math.min(MAX_STAMINA,data.stamina);
     if(Number.isFinite(data.lastStaminaTime))lastStaminaTime=data.lastStaminaTime;
     if(Number.isInteger(data.materials)&&data.materials>=0)materials=data.materials;
+    if(Number.isInteger(data.gems)&&data.gems>=0)gems=data.gems;
     if(Array.isArray(data.inventory))inventory=data.inventory;
     if(data.equipped&&typeof data.equipped==="object"){
       slots.forEach(slot=>{equipped[slot.key]=data.equipped[slot.key]||null});
     }
     if(Number.isInteger(data.nextItemId)&&data.nextItemId>0)nextItemId=data.nextItemId;
 
-    // 初回クリア記録をロード
     if(Array.isArray(data.clearedStages)){
       clearedStages=[...new Set(
         data.clearedStages.filter(n=>Number.isInteger(n)&&n>=1)
       )];
     }else{
-      // 旧バージョンのセーブデータとの互換性
       clearedStages=Array.from({length:stage-1},(_,i)=>i+1);
+    }
+
+    if(data.dailyProgress&&typeof data.dailyProgress==="object"){
+      dailyProgress={
+        date:typeof data.dailyProgress.date==="string"?data.dailyProgress.date:"",
+        clear:Number.isFinite(data.dailyProgress.clear)?Math.max(0,data.dailyProgress.clear):0,
+        boss:Number.isFinite(data.dailyProgress.boss)?Math.max(0,data.dailyProgress.boss):0,
+        materials:Number.isFinite(data.dailyProgress.materials)?Math.max(0,data.dailyProgress.materials):0,
+        claimed:Array.isArray(data.dailyProgress.claimed)
+          ?data.dailyProgress.claimed.filter(id=>["clear","boss","materials"].includes(id))
+          :[]
+      };
     }
 
     inventory.forEach(item=>{
@@ -380,11 +595,13 @@ function showScreen(id){
 }
 
 function updateHome(){
+  ensureDailyQuests();
   document.getElementById("homeLevel").textContent="レベル："+level;
   document.getElementById("homeExp").textContent="経験値："+exp+" / "+(level*20);
   document.getElementById("homeExpBar").style.width=Math.min(100,exp/(level*20)*100)+"%";
   document.getElementById("homeCoins").textContent="💰 コイン："+coins;
   document.getElementById("homeMaterials").textContent="🔨 強化素材："+materials;
+  document.getElementById("homeGems").textContent="💎 ジェム："+gems;
   document.getElementById("homeStage").textContent="次のステージ："+stage;
   document.getElementById("homeCleared").textContent="🏆 最高クリアステージ："+(stage-1);
   updateStaminaDisplay();
@@ -589,12 +806,12 @@ function dismantleItem(id){
   const gain=dismantleGain(item);
   if(!confirm(item.name+"を分解して強化素材"+gain+"個を獲得しますか？"))return;
   materials+=gain;
+  addDailyProgress("materials",gain);
   inventory.splice(index,1);
   saveGame();
   renderEquipment();
   updateHome();
 }
-
 function equipItem(id){
   const index=inventory.findIndex(item=>item.id===id);
   if(index<0)return;
@@ -756,6 +973,11 @@ function winBattle(){
   const materialGain=isBoss?5+Math.floor(battleStage/10):1;
   materials+=materialGain;
 
+  // デイリークエストの進捗
+  addDailyProgress("clear",1);
+  if(isBoss)addDailyProgress("boss",1);
+  addDailyProgress("materials",materialGain);
+
   // 初回クリア報酬
   let firstClearMessage="";
   if(!clearedStages.includes(battleStage)){
@@ -766,6 +988,9 @@ function winBattle(){
 
     coins+=bonusCoins;
     materials+=bonusMaterials;
+
+    // 初回クリアの素材もクエスト進捗に反映
+    addDailyProgress("materials",bonusMaterials);
 
     firstClearMessage=
       " 🎁 初回クリア報酬！ コイン+"+
@@ -871,9 +1096,11 @@ function goHome(){
 }
 
 loadGame();
+ensureDailyQuests();
 updateHome();
 saveGame();
 setInterval(()=>{
+  ensureDailyQuests();
   updateStaminaDisplay();
   saveGame();
 },10000);
