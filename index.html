@@ -14,7 +14,6 @@ header{padding:18px;text-align:center;background:#263449;font-size:22px;font-wei
 .panel{background:#253449;border-radius:15px;padding:18px;margin:14px 0}
 button{width:100%;padding:15px;margin:7px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:17px;font-weight:bold}
 button:active{transform:scale(.97)}
-button:disabled{opacity:.5}
 .bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin-top:7px}
 .fill{height:100%;width:100%;transition:width .2s}
 .hp{background:#ef4444}
@@ -31,6 +30,7 @@ button:disabled{opacity:.5}
 .growth{color:#86efac;line-height:2;font-size:17px}
 .save-status{font-size:13px;color:#86efac;text-align:center}
 .battle-status{text-align:center;font-weight:bold;color:#fde68a;min-height:25px}
+.enemy-type{text-align:center;color:#cbd5e1;font-size:14px}
 </style>
 </head>
 <body>
@@ -66,14 +66,15 @@ button:disabled{opacity:.5}
     <div class="character" id="player">🧙</div>
     <div style="text-align:center;font-size:25px">VS</div>
     <div class="enemy" id="enemy">🟢</div>
-    <h3 style="text-align:center">スライム</h3>
+    <h3 id="enemyName" style="text-align:center">スライム</h3>
+    <p id="enemyType" class="enemy-type"></p>
     <p id="enemyHpText" style="text-align:center"></p>
     <div class="bar"><div id="enemyHpBar" class="fill hp"></div></div>
     <p id="battleStatus" class="battle-status">戦闘開始！</p>
   </div>
 
   <button id="autoButton" onclick="toggleAuto()">🤖 オートバトル：OFF</button>
-  <button id="attackButton" onclick="attackEnemy()">⚔️ 攻撃する</button>
+  <button onclick="attackEnemy()">⚔️ 攻撃する</button>
   <button onclick="goHome()">ホームに戻る</button>
 </div>
 
@@ -100,41 +101,36 @@ button:disabled{opacity:.5}
 </div>
 
 <script>
-let level=1;
-let exp=0;
-let coins=0;
-let stage=1;
-let maxHp=100;
-let hp=100;
-let attackPower=10;
-let defense=5;
-
-let enemyHp=60;
-let maxEnemyHp=60;
-let autoBattle=false;
-let battleActive=false;
-let battleTimer=null;
+let level=1,exp=0,coins=0,stage=1;
+let maxHp=100,hp=100,attackPower=10,defense=5;
+let enemyHp=60,maxEnemyHp=60;
+let autoBattle=false,battleActive=false,battleEnding=false;
 let playerTurn=true;
-let battleEnding=false;
+let enemyTimer=null,autoTimer=null;
+let currentEnemy=null;
 
 const SAVE_KEY="fantasyRpgSave";
 
+const enemies=[
+  {name:"スライム",emoji:"🟢",type:"最初に出会う魔物",hp:60,attack:5},
+  {name:"ゴブリン",emoji:"👺",type:"小柄で凶暴な魔物",hp:85,attack:8},
+  {name:"ウルフ",emoji:"🐺",type:"素早い獣型の魔物",hp:110,attack:11},
+  {name:"スケルトン",emoji:"💀",type:"骨でできた不死の魔物",hp:145,attack:14},
+  {name:"バット",emoji:"🦇",type:"暗闇を飛び回る魔物",hp:180,attack:17}
+];
+
 function saveGame(){
-  const data={level,exp,coins,stage,maxHp,attackPower,defense};
   try{
-    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
-  }catch(error){
-    console.error("セーブに失敗しました",error);
-  }
+    localStorage.setItem(SAVE_KEY,JSON.stringify({
+      level,exp,coins,stage,maxHp,attackPower,defense
+    }));
+  }catch(e){console.error("セーブ失敗",e)}
 }
 
 function loadGame(){
   try{
-    const saved=localStorage.getItem(SAVE_KEY);
-    if(!saved)return;
-    const data=JSON.parse(saved);
-    if(!data||typeof data!=="object")return;
-
+    const data=JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(!data)return;
     if(Number.isInteger(data.level)&&data.level>=1)level=data.level;
     if(Number.isInteger(data.exp)&&data.exp>=0)exp=data.exp;
     if(Number.isInteger(data.coins)&&data.coins>=0)coins=data.coins;
@@ -143,9 +139,7 @@ function loadGame(){
     if(Number.isInteger(data.attackPower)&&data.attackPower>=1)attackPower=data.attackPower;
     if(Number.isInteger(data.defense)&&data.defense>=0)defense=data.defense;
     hp=maxHp;
-  }catch(error){
-    console.error("セーブデータを読み込めませんでした",error);
-  }
+  }catch(e){console.error("ロード失敗",e)}
 }
 
 function showScreen(id){
@@ -173,23 +167,41 @@ function setBattleStatus(message){
   document.getElementById("battleStatus").textContent=message;
 }
 
+function stopTimers(){
+  if(enemyTimer){clearTimeout(enemyTimer);enemyTimer=null}
+  if(autoTimer){clearTimeout(autoTimer);autoTimer=null}
+}
+
+function stopAuto(){
+  autoBattle=false;
+  stopTimers();
+  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
+}
+
 function startBattle(){
   stopAuto();
   battleEnding=false;
   battleActive=true;
-  enemyHp=60+stage*5;
-  maxEnemyHp=enemyHp;
-  hp=maxHp;
   playerTurn=true;
+
+  currentEnemy=enemies[Math.floor((stage-1)/5)%enemies.length];
+  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+
+  maxEnemyHp=Math.floor(currentEnemy.hp*difficulty);
+  enemyHp=maxEnemyHp;
+  hp=maxHp;
+
+  document.getElementById("enemy").textContent=currentEnemy.emoji;
+  document.getElementById("enemyName").textContent=currentEnemy.name;
+  document.getElementById("enemyType").textContent=currentEnemy.type;
+
   updateBattle();
   setBattleStatus("戦闘開始！");
-  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
   showScreen("battle");
 }
 
 function attackEnemy(){
-  if(!battleActive||battleEnding||enemyHp<=0)return;
-  if(!playerTurn)return;
+  if(!battleActive||battleEnding||!playerTurn)return;
 
   playerTurn=false;
   const player=document.getElementById("player");
@@ -206,8 +218,8 @@ function attackEnemy(){
     return;
   }
 
-  setTimeout(()=>{
-    if(!battleActive||battleEnding)return;
+  enemyTimer=setTimeout(()=>{
+    enemyTimer=null;
     enemyAttack();
   },700);
 }
@@ -215,11 +227,13 @@ function attackEnemy(){
 function enemyAttack(){
   if(!battleActive||battleEnding)return;
 
-  const rawDamage=5+Math.floor(stage/5);
+  const difficulty=1+Math.floor((stage-1)/5)*0.35;
+  const rawDamage=Math.floor(currentEnemy.attack*difficulty);
   const damage=Math.max(1,rawDamage-defense);
+
   hp=Math.max(0,hp-damage);
   updateBattle();
-  setBattleStatus("敵の反撃！ "+damage+" ダメージ！");
+  setBattleStatus(currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
 
   if(hp<=0){
     loseBattle();
@@ -227,11 +241,11 @@ function enemyAttack(){
   }
 
   playerTurn=true;
+
   if(autoBattle){
-    setTimeout(()=>{
-      if(autoBattle&&battleActive&&!battleEnding&&playerTurn){
-        attackEnemy();
-      }
+    autoTimer=setTimeout(()=>{
+      autoTimer=null;
+      if(autoBattle&&battleActive&&!battleEnding&&playerTurn)attackEnemy();
     },500);
   }
 }
@@ -245,19 +259,10 @@ function toggleAuto(){
 
   if(autoBattle){
     setBattleStatus("オートバトル作動中！");
-    if(playerTurn){
-      attackEnemy();
-    }
+    if(playerTurn)attackEnemy();
   }else{
+    if(autoTimer){clearTimeout(autoTimer);autoTimer=null}
     setBattleStatus("オートバトル停止中");
-  }
-}
-
-function stopAuto(){
-  autoBattle=false;
-  if(battleTimer){
-    clearInterval(battleTimer);
-    battleTimer=null;
   }
 }
 
@@ -267,17 +272,17 @@ function winBattle(){
   battleActive=false;
   stopAuto();
 
-  coins+=5;
-  exp+=10;
+  coins+=5+Math.floor(stage/10);
+  exp+=10+Math.floor(stage/10);
   stage++;
+
   checkLevelUp();
   saveGame();
   updateHome();
   setBattleStatus("🎉 勝利！");
-  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
 
   setTimeout(()=>{
-    alert("敵を倒した！ EXP +10 / コイン +5");
+    alert("敵を倒した！\nEXPとコインを獲得！");
     showScreen("home");
   },500);
 }
@@ -290,7 +295,6 @@ function loseBattle(){
   saveGame();
   updateHome();
   setBattleStatus("💀 敗北...");
-  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
 
   setTimeout(()=>{
     alert("敗北してしまった！\nステージは進みません。");
@@ -299,24 +303,24 @@ function loseBattle(){
 }
 
 function checkLevelUp(){
-  let levelsGained=0;
+  let gained=0;
 
   while(exp>=level*20){
     exp-=level*20;
     level++;
     maxHp+=10;
     attackPower+=2;
-    defense+=1;
-    levelsGained++;
+    defense++;
+    gained++;
   }
 
-  if(levelsGained>0){
+  if(gained>0){
     hp=maxHp;
     document.getElementById("newLevel").textContent="Lv."+level;
     document.getElementById("growthText").innerHTML=
-      "❤️ 最大HP +"+(levelsGained*10)+"<br>"+
-      "⚔️ 攻撃力 +"+(levelsGained*2)+"<br>"+
-      "🛡️ 防御力 +"+levelsGained;
+      "❤️ 最大HP +"+(gained*10)+"<br>"+
+      "⚔️ 攻撃力 +"+(gained*2)+"<br>"+
+      "🛡️ 防御力 +"+gained;
     document.getElementById("levelOverlay").classList.add("show");
   }
 }
