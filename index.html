@@ -1,5 +1,7 @@
 
 <!DOCTYPE html>
+<html 
+<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
@@ -18,6 +20,7 @@ button:active{transform:scale(.97)}
 .fill{height:100%;width:100%;transition:width .2s}
 .hp{background:#ef4444}
 .exp{background:#38bdf8}
+.stamina{background:#22c55e}
 .character,.enemy{font-size:75px;text-align:center;padding:20px;animation:bob 1.5s infinite}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 .attack{animation:attack .25s}
@@ -34,6 +37,7 @@ button:active{transform:scale(.97)}
 .boss-title{text-align:center;color:#facc15;font-size:23px;font-weight:bold}
 .boss-enemy{font-size:95px!important;filter:drop-shadow(0 0 12px #ef4444)}
 .auto-label{text-align:center;color:#86efac;font-weight:bold;font-size:14px}
+.small{font-size:13px;color:#cbd5e1}
 </style>
 </head>
 <body>
@@ -48,6 +52,11 @@ button:active{transform:scale(.97)}
     <div class="bar"><div id="homeExpBar" class="fill exp"></div></div>
     <p id="homeCoins"></p>
     <p id="homeStage"></p>
+    <hr>
+    <h3>⚡ スタミナ</h3>
+    <p id="staminaText"></p>
+    <div class="bar"><div id="staminaBar" class="fill stamina"></div></div>
+    <p id="staminaRecovery" class="small"></p>
     <p class="save-status">💾 自動セーブ有効</p>
   </div>
   <div class="panel">
@@ -61,10 +70,10 @@ button:active{transform:scale(.97)}
 <div id="battle" class="screen">
   <div class="panel">
     <h2 id="stageTitle">STAGE 1</h2>
+    <p id="battleStamina"></p>
     <p id="playerHpText"></p>
     <div class="bar"><div id="playerHpBar" class="fill hp"></div></div>
   </div>
-
   <div class="panel">
     <div class="auto-label">🤖 FULL AUTO BATTLE</div>
     <div class="character" id="player">🧙</div>
@@ -77,7 +86,6 @@ button:active{transform:scale(.97)}
     <div class="bar"><div id="enemyHpBar" class="fill hp"></div></div>
     <p id="battleStatus" class="battle-status">戦闘開始！</p>
   </div>
-
   <button onclick="goHome()">🏠 冒険を中断してホームへ</button>
 </div>
 
@@ -112,26 +120,70 @@ let enemyTimer=null,autoTimer=null,nextBattleTimer=null;
 let currentEnemy=null,isBoss=false;
 
 const SAVE_KEY="fantasyRpgSave";
+const MAX_STAMINA=100;
+const RECOVERY_TIME=5*60*1000;
+let stamina=100;
+let lastStaminaTime=Date.now();
 
 const enemies=[
-  {name:"スライム",emoji:"🟢",type:"最初に出会う魔物",hp:60,attack:5},
-  {name:"ゴブリン",emoji:"👺",type:"小柄で凶暴な魔物",hp:85,attack:8},
-  {name:"ウルフ",emoji:"🐺",type:"素早い獣型の魔物",hp:110,attack:11},
-  {name:"スケルトン",emoji:"💀",type:"骨でできた不死の魔物",hp:145,attack:14},
-  {name:"バット",emoji:"🦇",type:"暗闇を飛び回る魔物",hp:180,attack:17}
+{name:"スライム",emoji:"🟢",type:"最初に出会う魔物",hp:60,attack:5},
+{name:"ゴブリン",emoji:"👺",type:"小柄で凶暴な魔物",hp:85,attack:8},
+{name:"ウルフ",emoji:"🐺",type:"素早い獣型の魔物",hp:110,attack:11},
+{name:"スケルトン",emoji:"💀",type:"骨でできた不死の魔物",hp:145,attack:14},
+{name:"バット",emoji:"🦇",type:"暗闇を飛び回る魔物",hp:180,attack:17}
 ];
 
 const bosses=[
-  {name:"ゴブリンキング",emoji:"👑",type:"ゴブリンたちを統べる王",hp:450,attack:22},
-  {name:"フェンリル",emoji:"🐺",type:"伝説に語られる巨大な魔狼",hp:650,attack:30},
-  {name:"ボーンドラゴン",emoji:"🐉",type:"古代の骨から蘇った竜",hp:900,attack:38},
-  {name:"デーモンロード",emoji:"😈",type:"闇の力を操る魔王",hp:1200,attack:48}
+{name:"ゴブリンキング",emoji:"👑",type:"ゴブリンたちを統べる王",hp:450,attack:22},
+{name:"フェンリル",emoji:"🐺",type:"伝説に語られる巨大な魔狼",hp:650,attack:30},
+{name:"ボーンドラゴン",emoji:"🐉",type:"古代の骨から蘇った竜",hp:900,attack:38},
+{name:"デーモンロード",emoji:"😈",type:"闇の力を操る魔王",hp:1200,attack:48}
 ];
+
+function updateStamina(){
+  const now=Date.now();
+  if(stamina<MAX_STAMINA){
+    const elapsed=now-lastStaminaTime;
+    const recovered=Math.floor(elapsed/RECOVERY_TIME);
+    if(recovered>0){
+      stamina=Math.min(MAX_STAMINA,stamina+recovered);
+      lastStaminaTime+=recovered*RECOVERY_TIME;
+    }
+  }else{
+    stamina=MAX_STAMINA;
+    lastStaminaTime=now;
+  }
+  if(stamina>=MAX_STAMINA)lastStaminaTime=now;
+}
+
+function staminaCost(){
+  return stage%10===0?15:5;
+}
+
+function updateStaminaDisplay(){
+  updateStamina();
+  document.getElementById("staminaText").textContent=
+    stamina+" / "+MAX_STAMINA;
+  document.getElementById("staminaBar").style.width=
+    (stamina/MAX_STAMINA*100)+"%";
+
+  if(stamina>=MAX_STAMINA){
+    document.getElementById("staminaRecovery").textContent="スタミナは満タン！";
+  }else{
+    const remaining=RECOVERY_TIME-(Date.now()-lastStaminaTime);
+    const minutes=Math.floor(remaining/60000);
+    const seconds=Math.floor((remaining%60000)/1000);
+    document.getElementById("staminaRecovery").textContent=
+      "次の回復まで："+minutes+"分"+seconds+"秒（5分ごとに1回復）";
+  }
+}
 
 function saveGame(){
   try{
+    updateStamina();
     localStorage.setItem(SAVE_KEY,JSON.stringify({
-      level,exp,coins,stage,maxHp,attackPower,defense
+      level,exp,coins,stage,maxHp,attackPower,defense,
+      stamina,lastStaminaTime
     }));
   }catch(e){console.error("セーブ失敗",e)}
 }
@@ -147,8 +199,13 @@ function loadGame(){
     if(Number.isInteger(data.maxHp)&&data.maxHp>=1)maxHp=data.maxHp;
     if(Number.isInteger(data.attackPower)&&data.attackPower>=1)attackPower=data.attackPower;
     if(Number.isInteger(data.defense)&&data.defense>=0)defense=data.defense;
+    if(Number.isInteger(data.stamina)&&data.stamina>=0)
+      stamina=Math.min(MAX_STAMINA,data.stamina);
+    if(Number.isFinite(data.lastStaminaTime))
+      lastStaminaTime=data.lastStaminaTime;
     hp=maxHp;
   }catch(e){console.error("ロード失敗",e)}
+  updateStamina();
 }
 
 function showScreen(id){
@@ -162,10 +219,12 @@ function updateHome(){
   document.getElementById("homeExpBar").style.width=Math.min(100,exp/(level*20)*100)+"%";
   document.getElementById("homeCoins").textContent="💰 コイン："+coins;
   document.getElementById("homeStage").textContent="現在のステージ："+stage;
+  updateStaminaDisplay();
 }
 
 function updateBattle(){
   document.getElementById("stageTitle").textContent="STAGE "+stage;
+  document.getElementById("battleStamina").textContent="⚡ スタミナ："+stamina;
   document.getElementById("playerHpText").textContent="HP："+hp+" / "+maxHp;
   document.getElementById("playerHpBar").style.width=Math.max(0,hp/maxHp*100)+"%";
   document.getElementById("enemyHpText").textContent="敵HP："+enemyHp+" / "+maxEnemyHp;
@@ -183,12 +242,26 @@ function stopTimers(){
 }
 
 function startBattle(){
+  updateStamina();
+  const cost=staminaCost();
+
+  if(stamina<cost){
+    updateHome();
+    alert("スタミナが足りない！\n回復するまで待とう！");
+    return;
+  }
+
+  stamina-=cost;
+  saveGame();
+  beginBattle();
+}
+
+function beginBattle(){
   stopTimers();
   battleEnding=false;
   battleActive=true;
 
   isBoss=(stage%10===0);
-
   if(isBoss){
     currentEnemy=bosses[(Math.floor(stage/10)-1)%bosses.length];
   }else{
@@ -196,10 +269,9 @@ function startBattle(){
   }
 
   const difficulty=1+Math.floor((stage-1)/5)*0.35;
-  const bossMultiplier=isBoss?1:1;
-
-  maxEnemyHp=Math.floor(currentEnemy.hp*difficulty*(isBoss?1:1));
-  if(isBoss)maxEnemyHp=Math.floor(currentEnemy.hp*(1+Math.floor(stage/10)*0.25));
+  maxEnemyHp=isBoss
+    ?Math.floor(currentEnemy.hp*(1+Math.floor(stage/10)*0.25))
+    :Math.floor(currentEnemy.hp*difficulty);
 
   enemyHp=maxEnemyHp;
   hp=maxHp;
@@ -247,8 +319,7 @@ function enemyAttack(){
   if(!battleActive||battleEnding)return;
 
   const difficulty=1+Math.floor((stage-1)/5)*0.35;
-  const rawDamage=Math.floor(currentEnemy.attack*difficulty);
-  const damage=Math.max(1,rawDamage-defense);
+  const damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-defense);
 
   hp=Math.max(0,hp-damage);
   updateBattle();
@@ -281,8 +352,6 @@ function winBattle(){
 
   coins+=rewardCoins;
   exp+=rewardExp;
-
-  const defeatedStage=stage;
   stage++;
 
   checkLevelUp();
@@ -290,11 +359,21 @@ function winBattle(){
   updateHome();
 
   setBattleStatus(isBoss?"👑 ボス撃破！！":"🎉 勝利！");
-  
   nextBattleTimer=setTimeout(()=>{
     nextBattleTimer=null;
     if(document.getElementById("battle").classList.contains("active")){
-      startBattle();
+      updateStamina();
+      if(stamina>=staminaCost()){
+        stamina-=staminaCost();
+        saveGame();
+        beginBattle();
+      }else{
+        saveGame();
+        updateHome();
+        setBattleStatus("⚡ スタミナ切れ！周回停止");
+        alert("スタミナが足りなくなった！\n回復したらまた冒険に出発しよう！");
+        showScreen("home");
+      }
     }
   },1800);
 }
@@ -306,8 +385,8 @@ function loseBattle(){
   stopTimers();
   saveGame();
   updateHome();
-  setBattleStatus("💀 敗北...");
 
+  setBattleStatus("💀 敗北...");
   setTimeout(()=>{
     if(!document.getElementById("battle").classList.contains("active"))return;
     alert("敗北してしまった！\nステージは進みません。");
@@ -317,7 +396,6 @@ function loseBattle(){
 
 function checkLevelUp(){
   let gained=0;
-
   while(exp>=level*20){
     exp-=level*20;
     level++;
@@ -358,6 +436,7 @@ function goHome(){
   stopTimers();
   battleActive=false;
   battleEnding=true;
+  saveGame();
   updateHome();
   showScreen("home");
 }
@@ -365,6 +444,11 @@ function goHome(){
 loadGame();
 updateHome();
 saveGame();
+
+setInterval(()=>{
+  updateStaminaDisplay();
+  saveGame();
+},10000);
 </script>
 </body>
 </html>
