@@ -9,10 +9,10 @@
 *{box-sizing:border-box}
 body{margin:0;background:#111827;color:white;font-family:Arial,"Noto Sans JP",sans-serif}
 header{padding:18px;text-align:center;background:#263449;font-size:22px;font-weight:bold}
-.screen{display:none;padding:20px;max-width:500px;margin:auto}
+.screen{display:none;padding:15px;max-width:500px;margin:auto}
 .screen.active{display:block}
-.panel{background:#253449;border-radius:15px;padding:18px;margin:14px 0}
-button{width:100%;padding:15px;margin:7px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:17px;font-weight:bold}
+.panel{background:#253449;border-radius:15px;padding:16px;margin:12px 0}
+button{width:100%;padding:13px;margin:6px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:16px;font-weight:bold}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.35}
 .bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin-top:7px}
@@ -38,13 +38,27 @@ button:disabled{opacity:.35}
 .auto-label{text-align:center;color:#86efac;font-weight:bold;font-size:14px}
 .small{font-size:13px;color:#cbd5e1}
 .stage-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:15px}
-.stage-button{padding:13px 3px;margin:0;font-size:15px;background:#475569;color:white}
+.stage-button{padding:12px 2px;margin:0;font-size:14px;background:#475569;color:white}
 .stage-button.selected{background:#e6a23c;color:#20170b;outline:3px solid #fde047}
 .stage-button.boss-stage{background:#713f12;color:#fde68a}
 .stage-button.boss-stage.selected{background:#e6a23c;color:#20170b}
 .page-controls{display:flex;gap:8px}
 .page-controls button{flex:1}
 .selected-info{text-align:center;line-height:1.9;margin-top:15px}
+.dev-button{background:#16a34a;color:white;border:2px dashed #86efac}
+.equipment-slot{background:#334155;padding:12px;border-radius:10px;margin:8px 0}
+.equipment-slot strong{display:block;margin-bottom:5px}
+.equipment-item{background:#1e293b;padding:12px;border-radius:10px;margin:10px 0;border-left:4px solid #94a3b8}
+.rarity-Common{border-color:#94a3b8}
+.rarity-Uncommon{border-color:#4ade80}
+.rarity-Rare{border-color:#38bdf8}
+.rarity-Epic{border-color:#a78bfa}
+.rarity-Legend{border-color:#facc15}
+.rarity-Mythic{border-color:#fb7185}
+.rarity-Ancient{border-color:#f97316}
+.rarity-text{font-weight:bold}
+.equipment-stats{font-size:13px;color:#cbd5e1;line-height:1.7}
+.inventory-count{color:#cbd5e1;font-size:13px}
 </style>
 </head>
 <body>
@@ -72,7 +86,10 @@ button:disabled{opacity:.35}
     <h3 style="text-align:center">冒険者</h3>
   </div>
   <button onclick="openStageSelect()">🗺️ ステージ選択</button>
+  <button onclick="openEquipment()">🛡️ 装備・所持品</button>
   <button onclick="showStatus()">📊 ステータス</button>
+  <button class="dev-button" onclick="devRecoverStamina()">⚡ 開発用：スタミナ全回復</button>
+  <p class="small" style="text-align:center">※開発段階限定。正式リリース前に削除予定。</p>
 </div>
 
 <div id="stageSelect" class="screen">
@@ -90,6 +107,24 @@ button:disabled{opacity:.35}
       <div id="selectedStageInfo"></div>
       <button onclick="startSelectedStage()">⚔️ このステージに挑戦</button>
     </div>
+  </div>
+  <button onclick="goHome()">🏠 ホームに戻る</button>
+</div>
+
+<div id="equipment" class="screen">
+  <div class="panel">
+    <h2>🛡️ 装備管理</h2>
+    <p id="equipmentAttack"></p>
+    <p id="equipmentDefense"></p>
+    <p id="equipmentHp"></p>
+    <hr>
+    <h3>装備中のアイテム</h3>
+    <div id="equippedList"></div>
+  </div>
+  <div class="panel">
+    <h3>🎒 所持装備</h3>
+    <p id="inventoryCount" class="inventory-count"></p>
+    <div id="inventoryList"></div>
   </div>
   <button onclick="goHome()">🏠 ホームに戻る</button>
 </div>
@@ -157,6 +192,27 @@ const RECOVERY_TIME=5*60*1000;
 let stamina=100;
 let lastStaminaTime=Date.now();
 
+const slots=[
+{key:"weapon",name:"武器",emoji:"⚔️"},
+{key:"head",name:"頭",emoji:"🪖"},
+{key:"body",name:"体",emoji:"🛡️"},
+{key:"arms",name:"腕",emoji:"🧤"},
+{key:"legs",name:"脚",emoji:"👖"},
+{key:"shoes",name:"靴",emoji:"👢"},
+{key:"accessory1",name:"アクセサリー1",emoji:"💍"},
+{key:"accessory2",name:"アクセサリー2",emoji:"📿"}
+];
+
+const rarities=[
+{name:"Common",label:"コモン",weight:35,multiplier:1},
+{name:"Uncommon",label:"アンコモン",weight:25,multiplier:1.4},
+{name:"Rare",label:"レア",weight:18,multiplier:2},
+{name:"Epic",label:"エピック",weight:11,multiplier:3},
+{name:"Legend",label:"レジェンド",weight:7,multiplier:4.5},
+{name:"Mythic",label:"ミシック",weight:3,multiplier:7},
+{name:"Ancient",label:"エンシェント",weight:1,multiplier:11}
+];
+
 const enemies=[
 {name:"スライム",emoji:"🟢",type:"最初に出会う魔物",hp:60,attack:5},
 {name:"ゴブリン",emoji:"👺",type:"小柄で凶暴な魔物",hp:85,attack:8},
@@ -171,6 +227,24 @@ const bosses=[
 {name:"ボーンドラゴン",emoji:"🐉",type:"古代の骨から蘇った竜",hp:900,attack:38},
 {name:"デーモンロード",emoji:"😈",type:"闇の力を操る魔王",hp:1200,attack:48}
 ];
+
+let inventory=[];
+let equipped={
+weapon:null,head:null,body:null,arms:null,
+legs:null,shoes:null,accessory1:null,accessory2:null
+};
+let nextItemId=1;
+
+function totalEquipmentStat(stat){
+  return slots.reduce((sum,slot)=>{
+    const item=equipped[slot.key];
+    return sum+(item&&item[stat]?item[stat]:0);
+  },0);
+}
+
+function getAttack(){return attackPower+totalEquipmentStat("attack")}
+function getDefense(){return defense+totalEquipmentStat("defense")}
+function getMaxHp(){return maxHp+totalEquipmentStat("hp")}
 
 function updateStamina(){
   const now=Date.now();
@@ -188,16 +262,22 @@ function updateStamina(){
   if(stamina>=MAX_STAMINA)lastStaminaTime=now;
 }
 
+function devRecoverStamina(){
+  stamina=MAX_STAMINA;
+  lastStaminaTime=Date.now();
+  saveGame();
+  updateHome();
+  alert("⚡ スタミナが全回復した！");
+}
+
 function staminaCost(targetStage){
   return targetStage%10===0?15:5;
 }
 
 function updateStaminaDisplay(){
   updateStamina();
-  document.getElementById("staminaText").textContent=
-    stamina+" / "+MAX_STAMINA;
-  document.getElementById("staminaBar").style.width=
-    (stamina/MAX_STAMINA*100)+"%";
+  document.getElementById("staminaText").textContent=stamina+" / "+MAX_STAMINA;
+  document.getElementById("staminaBar").style.width=(stamina/MAX_STAMINA*100)+"%";
 
   if(stamina>=MAX_STAMINA){
     document.getElementById("staminaRecovery").textContent="スタミナは満タン！";
@@ -215,7 +295,7 @@ function saveGame(){
     updateStamina();
     localStorage.setItem(SAVE_KEY,JSON.stringify({
       level,exp,coins,stage,maxHp,attackPower,defense,
-      stamina,lastStaminaTime
+      stamina,lastStaminaTime,inventory,equipped,nextItemId
     }));
   }catch(e){console.error("セーブ失敗",e)}
 }
@@ -231,11 +311,19 @@ function loadGame(){
     if(Number.isInteger(data.maxHp)&&data.maxHp>=1)maxHp=data.maxHp;
     if(Number.isInteger(data.attackPower)&&data.attackPower>=1)attackPower=data.attackPower;
     if(Number.isInteger(data.defense)&&data.defense>=0)defense=data.defense;
-    if(Number.isInteger(data.stamina)&&data.stamina>=0)
-      stamina=Math.min(MAX_STAMINA,data.stamina);
-    if(Number.isFinite(data.lastStaminaTime))
-      lastStaminaTime=data.lastStaminaTime;
-    hp=maxHp;
+    if(Number.isInteger(data.stamina)&&data.stamina>=0)stamina=Math.min(MAX_STAMINA,data.stamina);
+    if(Number.isFinite(data.lastStaminaTime))lastStaminaTime=data.lastStaminaTime;
+
+    if(Array.isArray(data.inventory))inventory=data.inventory;
+    if(data.equipped&&typeof data.equipped==="object"){
+      slots.forEach(slot=>{
+        equipped[slot.key]=data.equipped[slot.key]||null;
+      });
+    }
+    if(Number.isInteger(data.nextItemId)&&data.nextItemId>0)
+      nextItemId=data.nextItemId;
+
+    hp=getMaxHp();
   }catch(e){console.error("ロード失敗",e)}
   updateStamina();
 }
@@ -277,15 +365,12 @@ function selectStage(number){
 function renderStageSelect(){
   const maxPage=Math.floor((stage-1)/STAGES_PER_PAGE);
   stagePage=Math.max(0,Math.min(maxPage,stagePage));
-
   const start=stagePage*STAGES_PER_PAGE+1;
   const end=Math.min(start+STAGES_PER_PAGE-1,stage);
 
   document.getElementById("stageProgress").textContent=
     "🏆 最高クリア："+(stage-1)+"　｜　次の挑戦："+stage;
-  document.getElementById("pageText").textContent=
-    "ステージ "+start+" ～ "+end;
-
+  document.getElementById("pageText").textContent="ステージ "+start+" ～ "+end;
   document.getElementById("prevPage").disabled=stagePage===0;
   document.getElementById("nextPage").disabled=stagePage>=maxPage;
 
@@ -302,36 +387,171 @@ function renderStageSelect(){
     grid.appendChild(button);
   }
 
-  const boss=selectedStage%10===0;
-  const cleared=selectedStage<stage;
   document.getElementById("selectedStageInfo").innerHTML=
     "<strong>選択中：STAGE "+selectedStage+"</strong><br>"+
-    (boss?"👑 ボスステージ":"⚔️ 通常ステージ")+"<br>"+
-    (cleared?"✅ クリア済み・再挑戦":"🆕 初挑戦")+"<br>"+
+    (selectedStage%10===0?"👑 ボスステージ":"⚔️ 通常ステージ")+"<br>"+
+    (selectedStage<stage?"✅ クリア済み・再挑戦":"🆕 初挑戦")+"<br>"+
     "必要スタミナ："+staminaCost(selectedStage);
 }
 
 function startSelectedStage(){
   updateStamina();
   const cost=staminaCost(selectedStage);
-
   if(stamina<cost){
     updateStaminaDisplay();
-    alert("スタミナが足りない！\n回復するまで待とう！");
+    alert("スタミナが足りない！");
     return;
   }
-
   battleStage=selectedStage;
   stamina-=cost;
   saveGame();
   beginBattle();
 }
 
+function openEquipment(){
+  renderEquipment();
+  showScreen("equipment");
+}
+
+function renderEquipment(){
+  document.getElementById("equipmentAttack").textContent=
+    "⚔️ 攻撃力："+getAttack()+"（基本 "+attackPower+"）";
+  document.getElementById("equipmentDefense").textContent=
+    "🛡️ 防御力："+getDefense()+"（基本 "+defense+"）";
+  document.getElementById("equipmentHp").textContent=
+    "❤️ 最大HP："+getMaxHp()+"（基本 "+maxHp+"）";
+
+  const equippedList=document.getElementById("equippedList");
+  equippedList.innerHTML="";
+
+  slots.forEach(slot=>{
+    const item=equipped[slot.key];
+    const div=document.createElement("div");
+    div.className="equipment-slot";
+
+    let html="<strong>"+slot.emoji+" "+slot.name+"</strong>";
+    if(item){
+      html+=`<span class="rarity-text">${item.name}</span>
+        <div class="equipment-stats">${rarityLabel(item.rarity)}<br>${itemStats(item)}</div>
+        <button onclick="unequipItem('${slot.key}')">装備を外す</button>`;
+    }else{
+      html+="<span class='small'>未装備</span>";
+    }
+    div.innerHTML=html;
+    equippedList.appendChild(div);
+  });
+
+  document.getElementById("inventoryCount").textContent=
+    "所持数："+inventory.length+" 個";
+
+  const inventoryList=document.getElementById("inventoryList");
+  inventoryList.innerHTML="";
+
+  if(inventory.length===0){
+    inventoryList.innerHTML="<p class='small'>装備を持っていません。ボスを倒して装備を手に入れよう！</p>";
+  }
+
+  inventory.forEach(item=>{
+    const div=document.createElement("div");
+    div.className="equipment-item rarity-"+item.rarity;
+    const slot=slots.find(s=>s.key===item.slot);
+    div.innerHTML=`
+      <strong>${slot?slot.emoji:"🎁"} ${item.name}</strong>
+      <div class="rarity-text">${rarityLabel(item.rarity)}</div>
+      <div class="equipment-stats">${slot?slot.name:"装備"}<br>${itemStats(item)}</div>
+      <button onclick="equipItem(${item.id})">装備する</button>`;
+    inventoryList.appendChild(div);
+  });
+}
+
+function rarityLabel(rarity){
+  const found=rarities.find(r=>r.name===rarity);
+  return found?found.label:rarity;
+}
+
+function itemStats(item){
+  return "⚔️ 攻撃力 +"+item.attack+
+    "　🛡️ 防御力 +"+item.defense+
+    "　❤️ HP +"+item.hp;
+}
+
+function equipItem(id){
+  const index=inventory.findIndex(item=>item.id===id);
+  if(index<0)return;
+  const item=inventory.splice(index,1)[0];
+  const old=equipped[item.slot];
+  if(old)inventory.push(old);
+  equipped[item.slot]=item;
+  hp=getMaxHp();
+  saveGame();
+  renderEquipment();
+  updateHome();
+}
+
+function unequipItem(slotKey){
+  const item=equipped[slotKey];
+  if(!item)return;
+  inventory.push(item);
+  equipped[slotKey]=null;
+  hp=getMaxHp();
+  saveGame();
+  renderEquipment();
+  updateHome();
+}
+
+function createEquipment(){
+  const slot=slots[Math.floor(Math.random()*slots.length)];
+  let roll=Math.random()*100;
+  let rarity=rarities[0];
+
+  for(const r of rarities){
+    roll-=r.weight;
+    if(roll<0){rarity=r;break}
+  }
+
+  const power=Math.max(1,Math.floor((battleStage/10+2)*rarity.multiplier));
+  const attack=slot.key==="weapon"?power*2:Math.floor(power*0.5);
+  const defense=["head","body","arms","legs","shoes"].includes(slot.key)?power:Math.floor(power*0.3);
+  const hp=slot.key==="body"?power*5:power*2;
+
+  const names={
+    weapon:["冒険者の剣","鋼鉄の剣","魔力の剣","竜殺しの剣"],
+    head:["旅人の帽子","鉄の兜","魔法の冠","竜王の兜"],
+    body:["革の鎧","騎士の鎧","魔導のローブ","竜鱗の鎧"],
+    arms:["革の手袋","鋼鉄の籠手","魔力の手甲","竜爪の手甲"],
+    legs:["旅人のズボン","騎士の脚甲","魔導の脚衣","竜鱗の脚甲"],
+    shoes:["革のブーツ","鋼鉄のブーツ","疾風の靴","竜翼の靴"],
+    accessory1:["小さな指輪","力の指輪","魔力の指輪","古代の指輪"],
+    accessory2:["小さな護符","守護の護符","生命の護符","古代の護符"]
+  };
+
+  const list=names[slot.key];
+  const name=list[Math.min(3,Math.floor((rarity.multiplier-1)/2.5))];
+
+  const item={
+    id:nextItemId++,
+    name:name,
+    slot:slot.key,
+    rarity:rarity.name,
+    attack:attack,
+    defense:defense,
+    hp:hp
+  };
+  inventory.push(item);
+  return item;
+}
+
+function dropBossEquipment(){
+  const item=createEquipment();
+  saveGame();
+  return item;
+}
+
 function updateBattle(){
   document.getElementById("stageTitle").textContent="STAGE "+battleStage;
   document.getElementById("battleStamina").textContent="⚡ スタミナ："+stamina;
-  document.getElementById("playerHpText").textContent="HP："+hp+" / "+maxHp;
-  document.getElementById("playerHpBar").style.width=Math.max(0,hp/maxHp*100)+"%";
+  document.getElementById("playerHpText").textContent="HP："+hp+" / "+getMaxHp();
+  document.getElementById("playerHpBar").style.width=Math.max(0,hp/getMaxHp()*100)+"%";
   document.getElementById("enemyHpText").textContent="敵HP："+enemyHp+" / "+maxEnemyHp;
   document.getElementById("enemyHpBar").style.width=Math.max(0,enemyHp/maxEnemyHp*100)+"%";
 }
@@ -364,7 +584,7 @@ function beginBattle(){
     :Math.floor(currentEnemy.hp*difficulty);
 
   enemyHp=maxEnemyHp;
-  hp=maxHp;
+  hp=getMaxHp();
 
   document.getElementById("enemy").textContent=currentEnemy.emoji;
   document.getElementById("enemy").classList.toggle("boss-enemy",isBoss);
@@ -390,9 +610,9 @@ function attackEnemy(){
   void player.offsetWidth;
   player.classList.add("attack");
 
-  enemyHp=Math.max(0,enemyHp-attackPower);
+  enemyHp=Math.max(0,enemyHp-getAttack());
   updateBattle();
-  setBattleStatus("攻撃！ "+attackPower+" ダメージ！");
+  setBattleStatus("攻撃！ "+getAttack()+" ダメージ！");
 
   if(enemyHp<=0){
     winBattle();
@@ -409,7 +629,7 @@ function enemyAttack(){
   if(!battleActive||battleEnding)return;
 
   const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
-  const damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-defense);
+  const damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-getDefense());
 
   hp=Math.max(0,hp-damage);
   updateBattle();
@@ -443,10 +663,14 @@ function winBattle(){
   coins+=rewardCoins;
   exp+=rewardExp;
 
-  // 新しいステージを初めてクリアした場合だけ進行記録を更新
+  let dropMessage="";
+  if(isBoss){
+    const item=dropBossEquipment();
+    dropMessage=" 装備ドロップ："+item.name+"（"+rarityLabel(item.rarity)+"）";
+  }
+
   if(battleStage===stage){
     stage++;
-    // 次のステージへ自動で進む
     battleStage=stage;
   }
 
@@ -454,7 +678,8 @@ function winBattle(){
   saveGame();
   updateHome();
 
-  setBattleStatus(isBoss?"👑 ボス撃破！！":"🎉 勝利！");
+  setBattleStatus((isBoss?"👑 ボス撃破！！":"🎉 勝利！")+dropMessage);
+
   nextBattleTimer=setTimeout(()=>{
     nextBattleTimer=null;
     if(document.getElementById("battle").classList.contains("active")){
@@ -473,7 +698,7 @@ function winBattle(){
         showScreen("home");
       }
     }
-  },1800);
+  },2200);
 }
 
 function loseBattle(){
@@ -504,7 +729,7 @@ function checkLevelUp(){
   }
 
   if(gained>0){
-    hp=maxHp;
+    hp=getMaxHp();
     document.getElementById("newLevel").textContent="Lv."+level;
     document.getElementById("growthText").innerHTML=
       "❤️ 最大HP +"+(gained*10)+"<br>"+
@@ -523,9 +748,9 @@ function closeLevelUp(){
 
 function showStatus(){
   document.getElementById("statusLevel").textContent="レベル："+level;
-  document.getElementById("statusHp").textContent="最大HP："+maxHp;
-  document.getElementById("statusAttack").textContent="攻撃力："+attackPower;
-  document.getElementById("statusDefense").textContent="防御力："+defense;
+  document.getElementById("statusHp").textContent="最大HP："+getMaxHp();
+  document.getElementById("statusAttack").textContent="攻撃力："+getAttack();
+  document.getElementById("statusDefense").textContent="防御力："+getDefense();
   document.getElementById("statusExp").textContent="経験値："+exp+" / "+(level*20);
   showScreen("status");
 }
