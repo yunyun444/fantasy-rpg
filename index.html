@@ -118,6 +118,25 @@ button:disabled{opacity:.35}
 .achievement-reward{color:#fde68a;font-size:14px;margin:8px 0}
 .achievement-card button{margin-top:8px}
 .achievement-summary{background:#3b315c;border-radius:10px;padding:13px;text-align:center;line-height:1.8}
+
+/* アカウント・クラウドセーブ */
+.account-input{width:100%;padding:12px;margin:6px 0;border:1px solid #475569;border-radius:10px;background:#1e293b;color:white;font-size:15px}
+.account-message{font-size:13px;color:#fde68a;min-height:20px;margin:8px 0;line-height:1.6;word-break:break-word}
+.account-message.error{color:#fca5a5}
+.account-message.ok{color:#86efac}
+.account-status{font-size:13px;color:#cbd5e1;margin:8px 0;line-height:1.6}
+.account-status.synced{color:#86efac}
+.account-status.unsynced{color:#fca5a5}
+.account-status.pending{color:#fde68a}
+.account-secondary{background:#475569;color:white}
+.account-link{background:transparent;color:#93c5fd;text-decoration:underline;font-size:13px;padding:8px;font-weight:normal}
+.cloud-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:20;justify-content:center;align-items:center;padding:20px}
+.cloud-overlay.show{display:flex}
+.cloud-box{width:100%;max-width:380px;max-height:90vh;overflow:auto;background:linear-gradient(145deg,#493b76,#182d4a);border:2px solid #facc15;border-radius:20px;padding:24px 18px;text-align:left}
+.cloud-box h3{margin-top:0;color:#fde047;text-align:center}
+.cloud-box p{font-size:14px;line-height:1.8;color:#e2e8f0}
+.cloud-box .cloud-summary{background:#1e293b;border-radius:10px;padding:10px;font-size:13px;color:#cbd5e1;margin:8px 0;line-height:1.7}
+.cloud-box button{margin:6px 0}
 </style>
 </head>
 <body>
@@ -156,6 +175,30 @@ button:disabled{opacity:.35}
   <button onclick="showStatus()">📊 ステータス</button>
   <button class="dev-button" onclick="devRecoverStamina()">⚡ 開発用：スタミナ全回復</button>
   <p class="small" style="text-align:center">※開発段階限定。正式リリース前に削除予定。</p>
+  <div class="panel" id="accountPanel">
+    <h3>👤 アカウント</h3>
+    <p class="small">ログインすると、セーブデータをクラウドに保存して別の端末でも続きから遊べます。ログインしなくても、これまでどおりこの端末に自動保存されます。</p>
+    <div id="accountLoggedOut">
+      <input id="authEmail" class="account-input" type="email" autocomplete="email" placeholder="メールアドレス">
+      <input id="authPassword" class="account-input" type="password" autocomplete="current-password" placeholder="パスワード（8文字以上）">
+      <button id="authLoginButton" class="account-secondary" onclick="RpgCloud.login()">ログイン</button>
+      <button id="authRegisterButton" onclick="RpgCloud.register()">新規登録</button>
+      <button class="account-link" onclick="RpgCloud.sendResetFromForm()">パスワードを忘れた場合</button>
+    </div>
+    <div id="accountLoggedIn" style="display:none">
+      <p class="small">ログイン中：<span id="authEmailDisplay"></span></p>
+      <p id="authVerifyNotice" class="account-message" style="display:none"></p>
+      <div id="authVerifyActions" style="display:none">
+        <button class="account-secondary" onclick="RpgCloud.recheckVerification()">認証状態を確認</button>
+        <button class="account-link" onclick="RpgCloud.resendVerification()">認証メールを再送</button>
+      </div>
+      <p id="accountSyncStatus" class="account-status"></p>
+      <button id="accountRetryButton" class="account-secondary" style="display:none" onclick="RpgCloud.retry()">再試行</button>
+      <button class="account-link" onclick="RpgCloud.sendResetForCurrentUser()">パスワード再設定メールを送る</button>
+      <button id="authLogoutButton" class="account-secondary" onclick="RpgCloud.logout()">ログアウト</button>
+    </div>
+    <p id="authMessage" class="account-message"></p>
+  </div>
 </div>
 
 <div id="dailyQuests" class="screen">
@@ -341,6 +384,14 @@ button:disabled{opacity:.35}
   </div>
 </div>
 
+<div id="cloudDialog" class="cloud-overlay">
+  <div class="cloud-box">
+    <h3 id="cloudDialogTitle"></h3>
+    <div id="cloudDialogBody"></div>
+    <div id="cloudDialogButtons"></div>
+  </div>
+</div>
+
 <script>
 let level=1,exp=0,coins=0,stage=1;
 let maxHp=100,hp=100,attackPower=10,defense=5;
@@ -354,7 +405,19 @@ let selectedStage=1;
 let stagePage=0;
 const STAGES_PER_PAGE=20;
 
-const SAVE_KEY="fantasyRpgSave";
+let SAVE_KEY="fantasyRpgSave";
+const LEGACY_SAVE_KEY="fantasyRpgSave";
+
+/* アカウント機能（Firebase）が読み込めなかった場合の予備 */
+function showCloudLoadError(){
+  alert("アカウント機能を読み込めませんでした。通信環境を確認してページを再読み込みしてください。");
+}
+window.RpgCloud={
+  login:showCloudLoadError,register:showCloudLoadError,
+  sendResetFromForm:showCloudLoadError,sendResetForCurrentUser:showCloudLoadError,
+  resendVerification:showCloudLoadError,recheckVerification:showCloudLoadError,
+  retry:showCloudLoadError,logout:showCloudLoadError,onLocalSave(){}
+};
 const MAX_STAMINA=100;
 const RECOVERY_TIME=5*60*1000;
 let stamina=100;
@@ -871,20 +934,56 @@ function updateStaminaDisplay(){
 function saveGame(){
   try{
     updateStamina();
-    localStorage.setItem(SAVE_KEY,JSON.stringify({
+    const json=JSON.stringify({
       level,exp,coins,stage,maxHp,attackPower,defense,
       stamina,lastStaminaTime,inventory,equipped,nextItemId,materials,
       clearedStages,gems,dailyProgress,
       skillPoints,totalSkillPoints,learnedSkills,equippedSkills,skillAuto,
       achievementStats,claimedAchievements
-    }));
+    });
+    localStorage.setItem(SAVE_KEY,json);
+    /* ローカル保存が終わってからクラウド保存を予約する（ローカル保存には影響しない） */
+    try{
+      if(window.RpgCloud&&typeof window.RpgCloud.onLocalSave==="function")window.RpgCloud.onLocalSave(json);
+    }catch(cloudError){console.error("クラウド保存予約エラー",cloudError)}
   }catch(e){console.error("セーブ失敗",e)}
+}
+
+/* ゲーム状態を初期値に戻す（アカウント切り替え時に使う） */
+function resetGameState(){
+  stopTimers();
+  level=1;exp=0;coins=0;stage=1;
+  maxHp=100;hp=100;attackPower=10;defense=5;
+  enemyHp=60;maxEnemyHp=60;
+  battleActive=false;battleEnding=false;
+  currentEnemy=null;isBoss=false;
+  battleStage=1;selectedStage=1;stagePage=0;
+  stamina=100;lastStaminaTime=Date.now();
+  materials=0;gems=0;
+  clearedStages=[];
+  dailyProgress={date:"",clear:0,boss:0,materials:0,claimed:[]};
+  inventory=[];
+  equipped={weapon:null,head:null,body:null,arms:null,legs:null,shoes:null,accessory1:null,accessory2:null};
+  nextItemId=1;
+  skillPoints=0;totalSkillPoints=0;learnedSkills=[];equippedSkills=[];skillAuto={};
+  skillCooldowns={};guardCharges=0;guardReduction=0;battleCryBonus=0;
+  achievementStats={clears:0,bosses:0,equipment:0,enhances:0,level:1};
+  claimedAchievements=[];
 }
 
 function loadGame(){
   try{
     const data=JSON.parse(localStorage.getItem(SAVE_KEY));
     if(!data)return;
+    applySaveData(data);
+  }catch(e){console.error("ロード失敗",e)}
+  updateStamina();
+}
+
+/* セーブデータの検証と反映。ローカル・クラウドの両方で使う */
+function applySaveData(data){
+  try{
+    if(!data||typeof data!=="object")return false;
 
     if(Number.isInteger(data.level)&&data.level>=1)level=data.level;
     if(Number.isInteger(data.exp)&&data.exp>=0)exp=data.exp;
@@ -981,8 +1080,9 @@ function loadGame(){
     });
 
     hp=getMaxHp();
-  }catch(e){console.error("ロード失敗",e)}
-  updateStamina();
+    updateStamina();
+    return true;
+  }catch(e){console.error("ロード失敗",e);updateStamina();return false}
 }
 
 function showScreen(id){
@@ -1585,6 +1685,835 @@ setInterval(()=>{
   updateStaminaDisplay();
   saveGame();
 },10000);
+</script>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+  getAuth,onAuthStateChanged,createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,signOut,sendEmailVerification,
+  sendPasswordResetEmail,reload
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+/* =========================
+   アカウント・クラウドセーブ
+========================= */
+
+const firebaseConfig={
+  apiKey:"AIzaSyCt5l_4ItHPbZtqdWlgNHKuygiFFCllizU",
+  authDomain:"fantasy-rpg-2a53b.firebaseapp.com",
+  projectId:"fantasy-rpg-2a53b",
+  storageBucket:"fantasy-rpg-2a53b.firebasestorage.app",
+  messagingSenderId:"343317323273",
+  appId:"1:343317323273:web:c4d29364c172612841e2d8"
+};
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+
+const DEBOUNCE_MS=3000;
+const WRITE_TIMEOUT_MS=15000;
+const RETRY_STEPS=[10000,20000,40000,60000];
+const ACCOUNT_KEY_PREFIX="fantasyRpgSave:";
+
+let currentUser=null;
+let sessionToken=0;
+let cloudReady=false;
+let connecting=false;
+let awaitingChoice=false;
+let syncing=false;
+let inFlight=null;      /* 書き込み中の情報 {fp,promise} */
+let pending=null;       /* クラウドに保存したい内容 {json,fp} */
+let lastSyncedFp=null;  /* 前回クラウド保存に成功した内容 */
+let lastFailedFp=null;  /* 直前に失敗した内容 */
+let lastSyncLabel="";
+let failCount=0;
+let statusError="";
+let timerId=null;
+
+const $=id=>document.getElementById(id);
+
+/* ---------- 内容の比較 ---------- */
+
+function canonicalize(value){
+  if(Array.isArray(value))return value.map(canonicalize);
+  if(value&&typeof value==="object"){
+    const out={};
+    Object.keys(value).sort().forEach(key=>{out[key]=canonicalize(value[key])});
+    return out;
+  }
+  return value;
+}
+
+/* 保存内容の指紋。キー順の違いを無視し、満タン時のlastStaminaTimeも無視する */
+function fingerprint(saveObject){
+  if(!saveObject)return null;
+  const copy=canonicalize(saveObject);
+  const maxStamina=(typeof MAX_STAMINA==="number")?MAX_STAMINA:100;
+  if(copy.stamina>=maxStamina)copy.lastStaminaTime=0;
+  return JSON.stringify(copy);
+}
+
+function parseSave(json){
+  try{
+    const data=JSON.parse(json);
+    return (data&&typeof data==="object")?data:null;
+  }catch(e){return null}
+}
+
+function formatClock(){
+  try{return new Date().toLocaleTimeString("ja-JP")}catch(e){return ""}
+}
+
+function summaryText(save){
+  if(!save)return "なし";
+  return "Lv."+(save.level??"?")+" ／ 次のステージ "+(save.stage??"?")+" ／ コイン "+(save.coins??"?");
+}
+
+/* ---------- エラー表示 ---------- */
+
+function describeError(error){
+  const code=(error&&error.code)?String(error.code):"";
+  if(code.includes("permission-denied"))return "Firestoreのルールにより拒否されました。メール認証の状態とルール設定を確認してください。";
+  if(code.includes("unauthenticated"))return "認証が必要です。ログインし直してください。";
+  if(code.includes("resource-exhausted"))return "クラウドの利用上限に達した可能性があります。";
+  if(code.includes("unavailable")||code.includes("network")||code.includes("deadline-exceeded"))return "通信できないため、クラウドに接続できませんでした。";
+  if(code.includes("failed-precondition"))return "クラウドの状態を確認できませんでした。";
+  return "クラウドへの接続に失敗しました。"+(code?"（"+code+"）":"");
+}
+
+function describeAuthError(error){
+  const code=(error&&error.code)?String(error.code):"";
+  switch(code){
+    case "auth/email-already-in-use":return "このメールアドレスはすでに登録されています。ログインするか、パスワード再設定を使ってください。";
+    case "auth/invalid-email":return "メールアドレスの形式が正しくありません。";
+    case "auth/weak-password":return "パスワードが弱すぎます。8文字以上にしてください。";
+    case "auth/missing-password":return "パスワードを入力してください。";
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":return "メールアドレスまたはパスワードが正しくありません。";
+    case "auth/too-many-requests":return "試行回数が多すぎます。しばらく待ってからもう一度お試しください。";
+    case "auth/network-request-failed":return "通信に失敗しました。通信環境を確認してください。";
+    case "auth/operation-not-allowed":return "メール・パスワード認証が有効になっていません。";
+    default:return "処理に失敗しました。もう一度お試しください。"+(code?"（"+code+"）":"");
+  }
+}
+
+function setMessage(text,kind){
+  const el=$("authMessage");
+  if(!el)return;
+  el.textContent=text||"";
+  el.className="account-message"+(kind?" "+kind:"");
+}
+
+function retryDelay(){
+  return RETRY_STEPS[Math.min(Math.max(failCount-1,0),RETRY_STEPS.length-1)];
+}
+
+/* ---------- 画面の状態表示 ---------- */
+
+function showLoggedOutUI(){
+  $("accountLoggedOut").style.display="";
+  $("accountLoggedIn").style.display="none";
+}
+
+function showLoggedInUI(user){
+  $("accountLoggedOut").style.display="none";
+  $("accountLoggedIn").style.display="";
+  $("authEmailDisplay").textContent=user.email||"";
+  const verified=!!user.emailVerified;
+  $("authVerifyNotice").style.display=verified?"none":"";
+  $("authVerifyNotice").className="account-message";
+  if(!verified){
+    $("authVerifyNotice").textContent="📧 メール認証が完了していません。届いた確認メールのリンクを開いてください。認証が完了するまで、クラウドへの保存と復元は行われません。";
+  }
+  $("authVerifyActions").style.display=verified?"none":"";
+}
+
+function renderSync(){
+  const statusEl=$("accountSyncStatus");
+  const retryEl=$("accountRetryButton");
+  if(!statusEl||!retryEl)return;
+  if(!currentUser||!currentUser.emailVerified){
+    statusEl.textContent="";
+    statusEl.className="account-status";
+    retryEl.style.display="none";
+    return;
+  }
+  let text="",kind="",showRetry=false;
+  if(awaitingChoice){
+    text="⬇️ 表示されたダイアログで、使うデータを選んでください。";
+    kind="pending";
+  }else if(!cloudReady){
+    if(connecting){
+      text="☁️ クラウドに接続しています...";
+      kind="pending";
+    }else{
+      text="⚠️ "+(statusError||"クラウドに接続できていません。")+" ローカル保存は続いています。";
+      kind="unsynced";
+      showRetry=true;
+    }
+  }else if(syncing){
+    text="☁️ クラウドに保存中...";
+    kind="pending";
+  }else if(pending&&pending.fp!==lastSyncedFp){
+    if(pending.fp===lastFailedFp){
+      text="⚠️ 未同期：クラウドに保存できませんでした。"+(statusError?" "+statusError:"");
+      kind="unsynced";
+      showRetry=true;
+    }else{
+      text="⏳ 同期待ち（まもなくクラウドに保存します）";
+      kind="pending";
+    }
+  }else if(lastSyncedFp!==null){
+    text="✅ 同期済み"+(lastSyncLabel?"（最終同期 "+lastSyncLabel+"）":"");
+    kind="synced";
+  }else{
+    text="☁️ クラウドへの初回保存を待っています";
+    kind="pending";
+  }
+  statusEl.textContent=text;
+  statusEl.className="account-status"+(kind?" "+kind:"");
+  retryEl.style.display=showRetry?"":"none";
+}
+
+/* ---------- ダイアログ ---------- */
+
+function showCloudDialog({title,bodyHtml,buttons}){
+  awaitingChoice=true;
+  $("cloudDialogTitle").textContent=title;
+  $("cloudDialogBody").innerHTML=bodyHtml;
+  const area=$("cloudDialogButtons");
+  area.innerHTML="";
+  buttons.forEach(btn=>{
+    const b=document.createElement("button");
+    b.textContent=btn.label;
+    if(btn.className)b.className=btn.className;
+    b.onclick=btn.onClick;
+    area.appendChild(b);
+  });
+  $("cloudDialog").classList.add("show");
+  renderSync();
+}
+
+function closeCloudDialog(){
+  const overlay=$("cloudDialog");
+  if(overlay)overlay.classList.remove("show");
+  const area=$("cloudDialogButtons");
+  if(area)area.innerHTML="";
+  awaitingChoice=false;
+}
+
+/* ---------- クラウド保存（変更検知・3秒デバウンス・再試行） ---------- */
+
+function clearSyncTimer(){
+  if(timerId!==null){clearTimeout(timerId);timerId=null}
+}
+
+function schedule(delay){
+  clearSyncTimer();
+  timerId=setTimeout(()=>{timerId=null;writePending();},delay);
+}
+
+/* saveGame()からローカル保存のあとに呼ばれる */
+function onLocalSave(json){
+  if(!currentUser||!currentUser.emailVerified||!cloudReady)return;
+  const save=parseSave(json);
+  if(!save)return;
+  const fp=fingerprint(save);
+  if(fp===lastSyncedFp){
+    /* クラウドと同じ内容。書き込みは不要 */
+    if(pending){pending=null;clearSyncTimer();}
+    renderSync();
+    return;
+  }
+  if(pending&&pending.fp===fp){
+    /* 同じ未保存内容が続いている。待ち時間（再試行の間隔）は維持する */
+    if(timerId===null&&!syncing&&!inFlight)schedule(fp===lastFailedFp?retryDelay():DEBOUNCE_MS);
+    renderSync();
+    return;
+  }
+  pending={json,fp};
+  if(fp!==lastFailedFp)failCount=0;
+  schedule(DEBOUNCE_MS);
+  renderSync();
+}
+
+function withTimeout(promise,ms){
+  return new Promise((resolve,reject)=>{
+    let settled=false;
+    const timer=setTimeout(()=>{
+      if(settled)return;
+      settled=true;
+      promise.catch(()=>{});
+      reject({code:"deadline-exceeded"});
+    },ms);
+    promise.then(value=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);resolve(value);
+    },error=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);reject(error);
+    });
+  });
+}
+
+function writePending(){
+  if(!currentUser||!currentUser.emailVerified||!cloudReady)return Promise.resolve(false);
+  if(!pending)return Promise.resolve(false);
+  if(pending.fp===lastSyncedFp){pending=null;clearSyncTimer();renderSync();return Promise.resolve(true)}
+  if(inFlight){
+    if(inFlight.fp===pending.fp)return inFlight.promise;
+    return Promise.resolve(false);
+  }
+  const item=pending;
+  clearSyncTimer();
+  const flight={fp:item.fp,promise:null};
+  inFlight=flight;
+  syncing=true;
+  flight.promise=doWrite(item,flight);
+  return flight.promise;
+}
+
+async function doWrite(item,flight){
+  const user=currentUser;
+  statusError="";
+  renderSync();
+  let ok=false;
+  try{
+    if(navigator.onLine===false)throw {code:"unavailable"};
+    await withTimeout(setDoc(doc(db,"users",user.uid),{
+      save:JSON.parse(item.json),
+      schemaVersion:1,
+      updatedAt:serverTimestamp()
+    }),WRITE_TIMEOUT_MS);
+    ok=true;
+  }catch(error){
+    if(currentUser===user){
+      failCount++;
+      lastFailedFp=item.fp;
+      statusError=describeError(error);
+    }
+  }
+  if(inFlight===flight){inFlight=null;syncing=false;}
+  if(currentUser!==user)return false;
+  if(ok){
+    lastSyncedFp=item.fp;
+    lastSyncLabel=formatClock();
+    lastFailedFp=null;
+    failCount=0;
+    statusError="";
+  }
+  if(pending&&pending.fp===lastSyncedFp){pending=null;clearSyncTimer();}
+  if(pending&&pending.fp!==lastSyncedFp){
+    schedule(ok?DEBOUNCE_MS:retryDelay());
+  }
+  renderSync();
+  return ok;
+}
+
+/* ---------- 端末ローカルの読み込み ---------- */
+
+/* アカウント用ローカル（fantasyRpgSave:<uid>）を読み込む */
+function enterAccountLocalSlot(){
+  resetGameState();
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(raw){const data=JSON.parse(raw);if(data&&typeof data==="object")applySaveData(data)}
+  }catch(e){console.error("ローカルセーブ読み込み失敗",e)}
+  ensureDailyQuests();
+  updateHome();
+}
+
+/* ログイン前の従来ローカル（fantasyRpgSave）を読み込む */
+function enterLocalGuestSlot(){
+  resetGameState();
+  try{
+    const raw=localStorage.getItem(LEGACY_SAVE_KEY);
+    if(raw){const data=JSON.parse(raw);if(data&&typeof data==="object")applySaveData(data)}
+  }catch(e){console.error("ローカルセーブ読み込み失敗",e)}
+  ensureDailyQuests();
+  updateHome();
+}
+
+/* ---------- 初回ログイン時のデータ選択 ---------- */
+
+/* まだ何も進めていない新規状態のセーブかどうか */
+function isFreshSave(save){
+  if(!save||typeof save!=="object")return true;
+  if((save.level||1)>1)return false;
+  if((save.exp||0)>0)return false;
+  if((save.coins||0)>0)return false;
+  if((save.stage||1)>1)return false;
+  if((save.materials||0)>0)return false;
+  if((save.gems||0)>0)return false;
+  if(Array.isArray(save.inventory)&&save.inventory.length>0)return false;
+  if(Array.isArray(save.clearedStages)&&save.clearedStages.length>0)return false;
+  if(Array.isArray(save.learnedSkills)&&save.learnedSkills.length>0)return false;
+  if(Array.isArray(save.claimedAchievements)&&save.claimedAchievements.length>0)return false;
+  if(save.equipped&&typeof save.equipped==="object"&&Object.values(save.equipped).some(v=>v))return false;
+  if((save.skillPoints||0)>0)return false;
+  if((save.totalSkillPoints||0)>0)return false;
+  const a=save.achievementStats;
+  if(a&&typeof a==="object"){
+    if((a.clears||0)>0||(a.bosses||0)>0||(a.equipment||0)>0||(a.enhances||0)>0||(a.level||1)>1)return false;
+  }
+  return true;
+}
+
+function applyCloudChoice(uid,cloudSave,cloudFp){
+  closeCloudDialog();
+  const slotKey=ACCOUNT_KEY_PREFIX+uid;
+  resetGameState();
+  applySaveData(cloudSave);
+  try{localStorage.setItem(slotKey,JSON.stringify(cloudSave))}catch(e){console.error("ローカル保存失敗",e)}
+  ensureDailyQuests();
+  updateHome();
+  lastSyncedFp=cloudFp;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  cloudReady=true;
+  renderSync();
+  setMessage("☁️ クラウドのデータを読み込みました。","ok");
+}
+
+function applyLocalChoice(uid,localSave){
+  closeCloudDialog();
+  const slotKey=ACCOUNT_KEY_PREFIX+uid;
+  resetGameState();
+  if(localSave)applySaveData(localSave);
+  try{if(localSave)localStorage.setItem(slotKey,JSON.stringify(localSave))}catch(e){console.error("ローカル保存失敗",e)}
+  ensureDailyQuests();
+  updateHome();
+  cloudReady=true;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  setMessage("📱 この端末のデータをクラウドに保存します。","");
+  saveGame();
+  renderSync();
+}
+
+/* クラウドと端末の内容が同じとき、端末側を表示して同期済みにする */
+function applyLocalSynced(uid,localSave,fp){
+  const slotKey=ACCOUNT_KEY_PREFIX+uid;
+  resetGameState();
+  applySaveData(localSave);
+  try{localStorage.setItem(slotKey,JSON.stringify(localSave))}catch(e){console.error("ローカル保存失敗",e)}
+  ensureDailyQuests();
+  updateHome();
+  lastSyncedFp=fp;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  cloudReady=true;
+  saveGame();
+  renderSync();
+}
+
+function applyLegacyMigration(legacySave){
+  closeCloudDialog();
+  resetGameState();
+  applySaveData(legacySave);
+  ensureDailyQuests();
+  updateHome();
+  cloudReady=true;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  setMessage("📦 この端末のセーブデータをクラウドに引き継ぎます。","ok");
+  saveGame();
+  renderSync();
+}
+
+function applyFreshStart(){
+  closeCloudDialog();
+  resetGameState();
+  ensureDailyQuests();
+  updateHome();
+  cloudReady=true;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  setMessage("✨ 新しく始めました。","ok");
+  saveGame();
+  renderSync();
+}
+
+/* ---------- サインイン後のクラウド接続 ---------- */
+
+async function connectCloud(uid,token){
+  cloudReady=false;
+  connecting=true;
+  statusError="";
+  renderSync();
+  let snap=null;
+  let readError=null;
+  try{
+    snap=await getDoc(doc(db,"users",uid));
+  }catch(error){
+    readError=error;
+  }
+  if(token!==sessionToken)return;
+  connecting=false;
+  if(readError){
+    enterAccountLocalSlot();
+    statusError=describeError(readError);
+    cloudReady=false;
+    renderSync();
+    return;
+  }
+
+  const snapData=snap&&snap.exists()?snap.data():null;
+  const cloudSave=(snapData&&snapData.save&&typeof snapData.save==="object")?snapData.save:null;
+  const cloudFp=fingerprint(cloudSave);
+  const slotKey=ACCOUNT_KEY_PREFIX+uid;
+
+  let slotSave=null;
+  try{slotSave=parseSave(localStorage.getItem(slotKey))}catch(e){}
+  let legacySave=null;
+  try{legacySave=parseSave(localStorage.getItem(LEGACY_SAVE_KEY))}catch(e){}
+
+  const hasCloud=!!cloudSave;
+  const hasSlot=!!slotSave;
+  const hasLegacy=!!legacySave;
+  /* アカウント用ローカルが「新規状態」のときの扱い：
+     - ログイン前のセーブがあれば、それを端末側のデータとして扱う
+     - クラウドがある場合は、空の新規状態よりクラウドを優先する */
+  const slotIsFresh=!hasSlot||isFreshSave(slotSave);
+  /* ログイン前セーブが実質的な進捗を持っているときだけ、引き継ぎ・選択の候補にする */
+  const legacyUsable=hasLegacy&&!isFreshSave(legacySave);
+  const localFromLegacy=slotIsFresh&&legacyUsable;
+  let localSave=null;
+  if(localFromLegacy)localSave=legacySave;
+  else if(hasSlot&&!(slotIsFresh&&hasCloud))localSave=slotSave;
+  const localFp=fingerprint(localSave);
+  const hasLocal=!!localSave;
+
+  if(hasCloud&&hasLocal){
+    if(cloudFp===localFp){
+      /* 同じ内容。そのまま同期済みとして続ける */
+      applyLocalSynced(uid,localSave,cloudFp);
+      return;
+    }
+    /* 両方あって内容が違う → ユーザーに選ばせる（自動上書きしない） */
+    enterAccountLocalSlot();
+    awaitingChoice=true;
+    renderSync();
+    showCloudDialog({
+      title:"☁️ セーブデータの選択",
+      bodyHtml:"<p>このアカウントには<strong>クラウドのデータ</strong>と<strong>この端末のデータ</strong>の両方があります。内容が違うため、どちらを使うか選んでください。選ばなかったデータは自動で上書きされません。</p>"+
+        "<div class='cloud-summary'>☁️ クラウド："+summaryText(cloudSave)+"<br>📱 この端末："+summaryText(localSave)+"</div>",
+      buttons:[
+        {label:"☁️ クラウドのデータを読み込む",className:"",onClick:()=>applyCloudChoice(uid,cloudSave,cloudFp)},
+        {label:"📱 この端末のデータを使う（クラウドに保存）",className:"account-secondary",onClick:()=>applyLocalChoice(uid,localSave)}
+      ]
+    });
+    return;
+  }
+
+  if(hasCloud){
+    /* この端末に使えるローカルデータがない → クラウドから復元（別端末ログイン） */
+    resetGameState();
+    applySaveData(cloudSave);
+    try{localStorage.setItem(slotKey,JSON.stringify(cloudSave))}catch(e){console.error("ローカル保存失敗",e)}
+    ensureDailyQuests();
+    updateHome();
+    lastSyncedFp=cloudFp;
+    lastFailedFp=null;
+    failCount=0;
+    statusError="";
+    cloudReady=true;
+    renderSync();
+    setMessage("☁️ クラウドからセーブデータを復元しました。","ok");
+    return;
+  }
+
+  if(hasLocal&&localFromLegacy){
+    /* クラウドが空で、ログイン前のセーブだけがある → 引き継ぐか確認 */
+    enterAccountLocalSlot();
+    awaitingChoice=true;
+    renderSync();
+    showCloudDialog({
+      title:"📦 セーブデータの引き継ぎ",
+      bodyHtml:"<p>この端末に、ログイン前のセーブデータがあります。このアカウントのクラウドに引き継ぎますか？</p>"+
+        "<div class='cloud-summary'>📱 この端末："+summaryText(legacySave)+"</div>"+
+        "<p class='small'>「引き継ぐ」を選んでも、この端末の元のセーブデータは削除されません。</p>",
+      buttons:[
+        {label:"📦 引き継ぐ（クラウドに保存）",className:"",onClick:()=>applyLegacyMigration(legacySave)},
+        {label:"✨ 新しく始める",className:"account-secondary",onClick:()=>applyFreshStart()}
+      ]
+    });
+    return;
+  }
+
+  if(hasLocal){
+    /* クラウドが空で、アカウント用ローカルに実データがある → クラウドへ保存 */
+    enterAccountLocalSlot();
+    cloudReady=true;
+    lastSyncedFp=null;
+    lastFailedFp=null;
+    failCount=0;
+    statusError="";
+    saveGame();
+    renderSync();
+    return;
+  }
+
+  /* すべて空 → 新規スタート */
+  resetGameState();
+  ensureDailyQuests();
+  updateHome();
+  cloudReady=true;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  failCount=0;
+  statusError="";
+  saveGame();
+  renderSync();
+}
+
+/* ---------- サインイン・サインアウト ---------- */
+
+async function handleSignedIn(user){
+  const token=++sessionToken;
+  closeCloudDialog();
+  connecting=false;
+  currentUser=user;
+  cloudReady=false;
+  clearSyncTimer();
+  pending=null;
+  inFlight=null;
+  syncing=false;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  lastSyncLabel="";
+  failCount=0;
+  statusError="";
+
+  /* 最新の認証状態を取得する */
+  try{await reload(user)}catch(e){}
+  if(token!==sessionToken)return;
+  const fresh=auth.currentUser;
+  if(!fresh)return;
+  currentUser=fresh;
+  SAVE_KEY=ACCOUNT_KEY_PREFIX+fresh.uid;
+  showLoggedInUI(fresh);
+
+  if(!fresh.emailVerified){
+    /* メール認証前はクラウドに触れない。このアカウント用のローカル領域で遊ぶ */
+    enterAccountLocalSlot();
+    renderSync();
+    return;
+  }
+  await connectCloud(fresh.uid,token);
+}
+
+function handleSignedOut(){
+  sessionToken++;
+  closeCloudDialog();
+  connecting=false;
+  clearSyncTimer();
+  currentUser=null;
+  cloudReady=false;
+  pending=null;
+  inFlight=null;
+  syncing=false;
+  lastSyncedFp=null;
+  lastFailedFp=null;
+  lastSyncLabel="";
+  failCount=0;
+  statusError="";
+  SAVE_KEY=LEGACY_SAVE_KEY;
+  showLoggedOutUI();
+  enterLocalGuestSlot();
+  renderSync();
+}
+
+async function doSignOut(){
+  clearSyncTimer();
+  try{
+    await signOut(auth);
+    setMessage("ログアウトしました。ログイン前のローカルセーブに戻りました。","ok");
+  }catch(error){
+    setMessage("ログアウトに失敗しました。通信環境を確認してください。","error");
+  }
+}
+
+/* ---------- ボタンの処理 ---------- */
+
+function getFormEmail(){
+  const el=$("authEmail");
+  const email=(el&&el.value?el.value:"").trim();
+  if(!email){setMessage("メールアドレスを入力してください。","error");return null}
+  return email;
+}
+
+async function register(){
+  const email=getFormEmail();
+  if(!email)return;
+  const passwordEl=$("authPassword");
+  const password=passwordEl?passwordEl.value:"";
+  if(password.length<8){setMessage("パスワードは8文字以上にしてください。","error");return}
+  setMessage("登録しています...","");
+  try{
+    const credential=await createUserWithEmailAndPassword(auth,email,password);
+    passwordEl.value="";
+    try{
+      await sendEmailVerification(credential.user);
+      setMessage("登録しました。確認メールを送信しました。メール内のリンクを開いて認証を完了してください。","ok");
+    }catch(error){
+      setMessage("登録しましたが、確認メールの送信に失敗しました。「認証メールを再送」を押してください。","error");
+    }
+  }catch(error){
+    setMessage(describeAuthError(error),"error");
+  }
+}
+
+async function login(){
+  const email=getFormEmail();
+  if(!email)return;
+  const passwordEl=$("authPassword");
+  const password=passwordEl?passwordEl.value:"";
+  if(!password){setMessage("パスワードを入力してください。","error");return}
+  setMessage("ログインしています...","");
+  try{
+    await signInWithEmailAndPassword(auth,email,password);
+    passwordEl.value="";
+    setMessage("", "");
+  }catch(error){
+    setMessage(describeAuthError(error),"error");
+  }
+}
+
+async function sendResetFromForm(){
+  const email=getFormEmail();
+  if(!email)return;
+  try{
+    await sendPasswordResetEmail(auth,email);
+    setMessage("パスワード再設定メールを送信しました（送信先："+email+"）。メールが届かない場合は迷惑メールフォルダも確認してください。","ok");
+  }catch(error){
+    setMessage(describeAuthError(error),"error");
+  }
+}
+
+async function sendResetForCurrentUser(){
+  if(!currentUser||!currentUser.email)return;
+  try{
+    await sendPasswordResetEmail(auth,currentUser.email);
+    setMessage("パスワード再設定メールを送信しました（送信先："+currentUser.email+"）。","ok");
+  }catch(error){
+    setMessage(describeAuthError(error),"error");
+  }
+}
+
+async function resendVerification(){
+  if(!auth.currentUser)return;
+  try{
+    await sendEmailVerification(auth.currentUser);
+    setMessage("確認メールを再送しました。メール内のリンクを開いて認証を完了してください。","ok");
+  }catch(error){
+    if(error&&error.code==="auth/too-many-requests")setMessage("再送の回数が多すぎます。しばらく待ってからお試しください。","error");
+    else setMessage(describeAuthError(error),"error");
+  }
+}
+
+async function recheckVerification(){
+  const user=auth.currentUser;
+  if(!user)return;
+  setMessage("認証状態を確認しています...","");
+  try{
+    await reload(user);
+    await user.getIdToken(true);
+  }catch(error){
+    setMessage("確認に失敗しました。通信環境を確認してください。","error");
+    return;
+  }
+  if(auth.currentUser&&auth.currentUser.emailVerified){
+    setMessage("メール認証が完了しました。クラウドを使えるようになりました。","ok");
+    await handleSignedIn(auth.currentUser);
+  }else{
+    setMessage("まだメール認証が完了していません。メール内のリンクを開いてから、もう一度押してください。","error");
+  }
+}
+
+async function retry(){
+  if(!currentUser||!currentUser.emailVerified||awaitingChoice)return;
+  if(!cloudReady){
+    await connectCloud(currentUser.uid,sessionToken);
+  }else if(pending&&pending.fp!==lastSyncedFp&&!syncing&&!inFlight){
+    clearSyncTimer();
+    await writePending();
+  }
+}
+
+async function logout(){
+  if(!auth.currentUser)return;
+  if(!currentUser){await doSignOut();return}
+
+  /* 最新の状態をローカルへ保存し、クラウドへの保存を試みる */
+  if(cloudReady&&currentUser.emailVerified){
+    saveGame();
+    clearSyncTimer();
+  }
+
+  let saved=true;
+  if(currentUser.emailVerified){
+    if(!cloudReady){
+      saved=false;
+    }else if(pending&&pending.fp!==lastSyncedFp){
+      setMessage("クラウドへの保存を確認しています...","");
+      saved=await writePending();
+    }
+  }
+  if(pending&&pending.fp!==lastSyncedFp)saved=false;
+
+  if(!saved&&currentUser&&currentUser.emailVerified){
+    showCloudDialog({
+      title:"⚠️ 未同期のデータがあります",
+      bodyHtml:"<p>クラウドへの保存が完了していません。このままログアウトしますか？</p>"+
+        "<p class='small'>セーブデータはこの端末のアカウント用ローカル領域に保存済みです。同じ端末でログインし直すと、次回ログイン時に選べます。</p>",
+      buttons:[
+        {label:"ログアウトする",className:"account-secondary",onClick:()=>{closeCloudDialog();doSignOut()}},
+        {label:"キャンセル（ログインを続ける）",className:"",onClick:()=>{closeCloudDialog();setMessage("ログアウトをキャンセルしました。","");renderSync()}}
+      ]
+    });
+    return;
+  }
+  await doSignOut();
+}
+
+/* ---------- 起動 ---------- */
+
+window.RpgCloud={login,register,sendResetFromForm,sendResetForCurrentUser,resendVerification,recheckVerification,retry,logout,onLocalSave};
+
+onAuthStateChanged(auth,user=>{
+  if(user){
+    handleSignedIn(user).catch(error=>{
+      console.error("アカウント初期化エラー",error);
+      connecting=false;
+      renderSync();
+      setMessage("アカウントの初期化に失敗しました。再読み込みするか、再試行を押してください。","error");
+    });
+  }else{
+    handleSignedOut();
+  }
+});
+
+window.addEventListener("online",()=>{
+  if(!currentUser||!currentUser.emailVerified||awaitingChoice)return;
+  if(!cloudReady){
+    connectCloud(currentUser.uid,sessionToken).catch(()=>{});
+  }else if(pending&&pending.fp!==lastSyncedFp&&!syncing&&!inFlight){
+    clearSyncTimer();
+    writePending();
+  }
+});
 </script>
 </body>
 </html>
