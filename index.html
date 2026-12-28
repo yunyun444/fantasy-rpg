@@ -14,6 +14,7 @@ header{padding:18px;text-align:center;background:#263449;font-size:22px;font-wei
 .panel{background:#253449;border-radius:15px;padding:18px;margin:14px 0}
 button{width:100%;padding:15px;margin:7px 0;border:0;border-radius:10px;background:#e6a23c;color:#20170b;font-size:17px;font-weight:bold}
 button:active{transform:scale(.97)}
+button:disabled{opacity:.5}
 .bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin-top:7px}
 .fill{height:100%;width:100%;transition:width .2s}
 .hp{background:#ef4444}
@@ -24,12 +25,12 @@ button:active{transform:scale(.97)}
 @keyframes attack{50%{transform:translateX(25px) scale(1.15)}}
 .level-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:10;justify-content:center;align-items:center;padding:20px}
 .level-overlay.show{display:flex}
-.level-box{width:100%;max-width:350px;background:linear-gradient(145deg,#493b76,#182d4a);border:2px solid #facc15;border-radius:20px;padding:28px 20px;text-align:center;animation:pop .4s}
-@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+.level-box{width:100%;max-width:350px;background:linear-gradient(145deg,#493b76,#182d4a);border:2px solid #facc15;border-radius:20px;padding:28px 20px;text-align:center}
 .level-title{font-size:30px;color:#fde047;font-weight:bold}
 .level-number{font-size:55px;font-weight:bold;margin:12px}
 .growth{color:#86efac;line-height:2;font-size:17px}
 .save-status{font-size:13px;color:#86efac;text-align:center}
+.battle-status{text-align:center;font-weight:bold;color:#fde68a;min-height:25px}
 </style>
 </head>
 <body>
@@ -60,15 +61,19 @@ button:active{transform:scale(.97)}
     <p id="playerHpText"></p>
     <div class="bar"><div id="playerHpBar" class="fill hp"></div></div>
   </div>
+
   <div class="panel">
     <div class="character" id="player">🧙</div>
     <div style="text-align:center;font-size:25px">VS</div>
     <div class="enemy" id="enemy">🟢</div>
-    <h3 id="enemyName" style="text-align:center">スライム</h3>
+    <h3 style="text-align:center">スライム</h3>
     <p id="enemyHpText" style="text-align:center"></p>
     <div class="bar"><div id="enemyHpBar" class="fill hp"></div></div>
+    <p id="battleStatus" class="battle-status">戦闘開始！</p>
   </div>
-  <button onclick="attackEnemy()">⚔️ 攻撃する</button>
+
+  <button id="autoButton" onclick="toggleAuto()">🤖 オートバトル：OFF</button>
+  <button id="attackButton" onclick="attackEnemy()">⚔️ 攻撃する</button>
   <button onclick="goHome()">ホームに戻る</button>
 </div>
 
@@ -103,16 +108,19 @@ let maxHp=100;
 let hp=100;
 let attackPower=10;
 let defense=5;
+
 let enemyHp=60;
 let maxEnemyHp=60;
+let autoBattle=false;
+let battleActive=false;
+let battleTimer=null;
+let playerTurn=true;
 let battleEnding=false;
 
 const SAVE_KEY="fantasyRpgSave";
 
 function saveGame(){
-  const data={
-    level,exp,coins,stage,maxHp,attackPower,defense
-  };
+  const data={level,exp,coins,stage,maxHp,attackPower,defense};
   try{
     localStorage.setItem(SAVE_KEY,JSON.stringify(data));
   }catch(error){
@@ -125,7 +133,6 @@ function loadGame(){
     const saved=localStorage.getItem(SAVE_KEY);
     if(!saved)return;
     const data=JSON.parse(saved);
-
     if(!data||typeof data!=="object")return;
 
     if(Number.isInteger(data.level)&&data.level>=1)level=data.level;
@@ -135,7 +142,6 @@ function loadGame(){
     if(Number.isInteger(data.maxHp)&&data.maxHp>=1)maxHp=data.maxHp;
     if(Number.isInteger(data.attackPower)&&data.attackPower>=1)attackPower=data.attackPower;
     if(Number.isInteger(data.defense)&&data.defense>=0)defense=data.defense;
-
     hp=maxHp;
   }catch(error){
     console.error("セーブデータを読み込めませんでした",error);
@@ -158,61 +164,159 @@ function updateHome(){
 function updateBattle(){
   document.getElementById("stageTitle").textContent="STAGE "+stage;
   document.getElementById("playerHpText").textContent="HP："+hp+" / "+maxHp;
-  document.getElementById("playerHpBar").style.width=(hp/maxHp*100)+"%";
+  document.getElementById("playerHpBar").style.width=Math.max(0,hp/maxHp*100)+"%";
   document.getElementById("enemyHpText").textContent="敵HP："+enemyHp+" / "+maxEnemyHp;
-  document.getElementById("enemyHpBar").style.width=(enemyHp/maxEnemyHp*100)+"%";
+  document.getElementById("enemyHpBar").style.width=Math.max(0,enemyHp/maxEnemyHp*100)+"%";
+}
+
+function setBattleStatus(message){
+  document.getElementById("battleStatus").textContent=message;
 }
 
 function startBattle(){
+  stopAuto();
   battleEnding=false;
+  battleActive=true;
   enemyHp=60+stage*5;
   maxEnemyHp=enemyHp;
   hp=maxHp;
+  playerTurn=true;
   updateBattle();
+  setBattleStatus("戦闘開始！");
+  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
   showScreen("battle");
 }
 
 function attackEnemy(){
-  if(enemyHp<=0||battleEnding)return;
+  if(!battleActive||battleEnding||enemyHp<=0)return;
+  if(!playerTurn)return;
 
+  playerTurn=false;
   const player=document.getElementById("player");
   player.classList.remove("attack");
   void player.offsetWidth;
   player.classList.add("attack");
 
-  enemyHp-=attackPower;
-  if(enemyHp<0)enemyHp=0;
+  enemyHp=Math.max(0,enemyHp-attackPower);
   updateBattle();
+  setBattleStatus("攻撃！ "+attackPower+" ダメージ！");
 
   if(enemyHp<=0){
-    battleEnding=true;
+    winBattle();
+    return;
+  }
+
+  setTimeout(()=>{
+    if(!battleActive||battleEnding)return;
+    enemyAttack();
+  },700);
+}
+
+function enemyAttack(){
+  if(!battleActive||battleEnding)return;
+
+  const rawDamage=5+Math.floor(stage/5);
+  const damage=Math.max(1,rawDamage-defense);
+  hp=Math.max(0,hp-damage);
+  updateBattle();
+  setBattleStatus("敵の反撃！ "+damage+" ダメージ！");
+
+  if(hp<=0){
+    loseBattle();
+    return;
+  }
+
+  playerTurn=true;
+  if(autoBattle){
     setTimeout(()=>{
-      coins+=5;
-      exp+=10;
-      stage++;
-      checkLevelUp();
-      saveGame();
-      updateHome();
-      alert("敵を倒した！ EXP +10 / コイン +5");
-      showScreen("home");
-    },300);
+      if(autoBattle&&battleActive&&!battleEnding&&playerTurn){
+        attackEnemy();
+      }
+    },500);
   }
 }
 
+function toggleAuto(){
+  if(!battleActive||battleEnding)return;
+
+  autoBattle=!autoBattle;
+  document.getElementById("autoButton").textContent=
+    "🤖 オートバトル："+(autoBattle?"ON":"OFF");
+
+  if(autoBattle){
+    setBattleStatus("オートバトル作動中！");
+    if(playerTurn){
+      attackEnemy();
+    }
+  }else{
+    setBattleStatus("オートバトル停止中");
+  }
+}
+
+function stopAuto(){
+  autoBattle=false;
+  if(battleTimer){
+    clearInterval(battleTimer);
+    battleTimer=null;
+  }
+}
+
+function winBattle(){
+  if(battleEnding)return;
+  battleEnding=true;
+  battleActive=false;
+  stopAuto();
+
+  coins+=5;
+  exp+=10;
+  stage++;
+  checkLevelUp();
+  saveGame();
+  updateHome();
+  setBattleStatus("🎉 勝利！");
+  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
+
+  setTimeout(()=>{
+    alert("敵を倒した！ EXP +10 / コイン +5");
+    showScreen("home");
+  },500);
+}
+
+function loseBattle(){
+  if(battleEnding)return;
+  battleEnding=true;
+  battleActive=false;
+  stopAuto();
+  saveGame();
+  updateHome();
+  setBattleStatus("💀 敗北...");
+  document.getElementById("autoButton").textContent="🤖 オートバトル：OFF";
+
+  setTimeout(()=>{
+    alert("敗北してしまった！\nステージは進みません。");
+    showScreen("home");
+  },500);
+}
+
 function checkLevelUp(){
+  let levelsGained=0;
+
   while(exp>=level*20){
     exp-=level*20;
     level++;
     maxHp+=10;
     attackPower+=2;
     defense+=1;
+    levelsGained++;
+  }
 
+  if(levelsGained>0){
+    hp=maxHp;
     document.getElementById("newLevel").textContent="Lv."+level;
     document.getElementById("growthText").innerHTML=
-      "❤️ 最大HP +10<br>"+
-      "⚔️ 攻撃力 +2<br>"+
-      "🛡️ 防御力 +1";
-
+      "❤️ 最大HP +"+(levelsGained*10)+"<br>"+
+      "⚔️ 攻撃力 +"+(levelsGained*2)+"<br>"+
+      "🛡️ 防御力 +"+levelsGained;
     document.getElementById("levelOverlay").classList.add("show");
   }
 }
@@ -220,6 +324,8 @@ function checkLevelUp(){
 function closeLevelUp(){
   document.getElementById("levelOverlay").classList.remove("show");
   updateHome();
+  updateBattle();
+  saveGame();
 }
 
 function showStatus(){
@@ -232,6 +338,9 @@ function showStatus(){
 }
 
 function goHome(){
+  stopAuto();
+  battleActive=false;
+  battleEnding=true;
   updateHome();
   showScreen("home");
 }
@@ -242,4 +351,3 @@ saveGame();
 </script>
 </body>
 </html>
-自動セーブ・ロード機能を追加
