@@ -660,6 +660,8 @@ let equippedSkills=[];
 let skillAuto={};
 let skillCooldowns={};
 let guardCharges=0;
+let guardReduction=0;
+let battleCryBonus=0;
 
 const skillDefinitions=[
   {id:"power_slash",name:"⚔️ パワースラッシュ",type:"攻撃",cost:1,description:"通常攻撃に加えて攻撃力の150%の追加ダメージを与える。",effect:"damage",power:1.5,cooldown:3},
@@ -778,11 +780,14 @@ function processAutoSkills(){
   equippedSkills.forEach(id=>{
     const skill=getSkillById(id);
     if(!skill||skillAuto[id]===false)return;
-    if((skillCooldowns[id]||0)>0){skillCooldowns[id]--;return}
+    if((skillCooldowns[id]||0)>0){
+      skillCooldowns[id]--;
+      if(skillCooldowns[id]>0)return;
+    }
     if(skill.effect==="damage"){
       const damage=Math.max(1,Math.floor(getAttack()*skill.power));
       extraDamage+=damage;
-      messages.push(skill.name+"！");
+      messages.push(skill.name+"！ 追加ダメージ："+damage);
       skillCooldowns[id]=skill.cooldown;
     }
     if(skill.effect==="heal"){
@@ -790,26 +795,26 @@ function processAutoSkills(){
       if(hp<getMaxHp()){
         const actualHeal=Math.min(healAmount,getMaxHp()-hp);
         hp+=actualHeal;
-        messages.push(skill.name+"！ HP+"+actualHeal);
+        messages.push(skill.name+"！ HP+"+actualHeal+"回復");
         skillCooldowns[id]=skill.cooldown;
       }
     }
     if(skill.effect==="guard"){
       guardCharges=1;
-      messages.push(skill.name+"！");
+      guardReduction=skill.power;
+      messages.push(skill.name+"！ 次の攻撃ダメージを"+Math.round(skill.power*100)+"%軽減");
       skillCooldowns[id]=skill.cooldown;
     }
     if(skill.effect==="buff"){
       const damage=Math.max(1,Math.floor(getAttack()*skill.power));
-      extraDamage+=damage;
-      messages.push(skill.name+"！");
+      battleCryBonus+=damage;
+      messages.push(skill.name+"！ 次の通常攻撃に追加ダメージ+"+damage);
       skillCooldowns[id]=skill.cooldown;
     }
   });
   if(extraDamage>0)enemyHp=Math.max(0,enemyHp-extraDamage);
   updateBattle();
-  if(messages.length>0)setBattleStatus(messages.join(" ")+" 追加ダメージ："+extraDamage);
-  return extraDamage;
+  return {damage:extraDamage,messages};
 }
 
 function totalEquipmentStat(stat){
@@ -899,6 +904,17 @@ function loadGame(){
     }
 
     if(Number.isInteger(data.nextItemId)&&data.nextItemId>0)nextItemId=data.nextItemId;
+
+    /* 旧セーブデータ対応：既存装備のIDと重複しないようにする */
+    let maxExistingItemId=0;
+    inventory.forEach(item=>{
+      if(item&&Number.isInteger(item.id)&&item.id>maxExistingItemId)maxExistingItemId=item.id;
+    });
+    slots.forEach(slot=>{
+      const item=equipped[slot.key];
+      if(item&&Number.isInteger(item.id)&&item.id>maxExistingItemId)maxExistingItemId=item.id;
+    });
+    if(nextItemId<=maxExistingItemId)nextItemId=maxExistingItemId+1;
 
     if(Array.isArray(data.clearedStages)){
       clearedStages=[...new Set(data.clearedStages.filter(n=>Number.isInteger(n)&&n>=1))];
@@ -1164,15 +1180,27 @@ function equipItem(id){
   const index=inventory.findIndex(item=>item.id===id);
   if(index<0)return;
   const item=inventory.splice(index,1)[0];
-  const old=equipped[item.slot];
+  let targetSlot=item.slot;
+  /* アクセサリーは空いている枠を優先して装備する */
+  if(item.slot==="accessory1"||item.slot==="accessory2"){
+    if(!equipped.accessory1)targetSlot="accessory1";
+    else if(!equipped.accessory2)targetSlot="accessory2";
+    else targetSlot=item.slot;
+  }
+  item.slot=targetSlot;
+  const old=equipped[targetSlot];
   if(old)inventory.push(old);
-  equipped[item.slot]=item;
+  equipped[targetSlot]=item;
   hp=getMaxHp();
   saveGame();renderEquipment();updateHome();
 }
 function unequipItem(slotKey){
   const item=equipped[slotKey];
   if(!item)return;
+  if(inventory.length>=100){
+    alert("🎒 所持装備がいっぱい（100個）のため、装備を外せません！先に装備を整理してください。");
+    return;
+  }
   inventory.push(item);
   equipped[slotKey]=null;
   hp=getMaxHp();
@@ -1296,6 +1324,8 @@ function beginBattle(){
   stopTimers();
   skillCooldowns={};
   guardCharges=0;
+  guardReduction=0;
+  battleCryBonus=0;
   battleEnding=false;
   battleActive=true;
   isBoss=(battleStage%10===0);
@@ -1319,17 +1349,26 @@ function beginBattle(){
 }
 function attackEnemy(){
   if(!battleActive||battleEnding)return;
-  const skillDamage=processAutoSkills();
+  /* バトルクライは発動ターンではなく次の通常攻撃で消費する */
+  const pendingBattleCry=battleCryBonus;
+  const skillResult=processAutoSkills();
   if(enemyHp<=0){winBattle();return}
   const player=document.getElementById("player");
   player.classList.remove("attack");
   void player.offsetWidth;
   player.classList.add("attack");
-  const damage=getAttack();
+  let damage=getAttack();
+  let battleCryMessage="";
+  if(pendingBattleCry>0){
+    damage+=pendingBattleCry;
+    battleCryBonus=Math.max(0,battleCryBonus-pendingBattleCry);
+    battleCryMessage="📣 バトルクライの追加ダメージ+"+pendingBattleCry+"！ ";
+  }
   enemyHp=Math.max(0,enemyHp-damage);
   updateBattle();
-  if(skillDamage>0)setBattleStatus("✨ スキル発動！ 通常攻撃 "+damage+" ダメージ！");
-  else setBattleStatus("攻撃！ "+damage+" ダメージ！");
+  const statusParts=skillResult.messages.slice();
+  statusParts.push(battleCryMessage+"攻撃！ "+damage+" ダメージ！");
+  setBattleStatus(statusParts.join("　"));
   if(enemyHp<=0){winBattle();return}
   enemyTimer=setTimeout(()=>{enemyTimer=null;enemyAttack()},700);
 }
@@ -1337,14 +1376,16 @@ function enemyAttack(){
   if(!battleActive||battleEnding)return;
   const difficulty=1+Math.floor((battleStage-1)/5)*0.35;
   let damage=Math.max(1,Math.floor(currentEnemy.attack*difficulty)-getDefense());
+  let guardMessage="";
   if(guardCharges>0){
-    damage=Math.max(1,Math.floor(damage*0.5));
+    damage=Math.max(1,Math.floor(damage*(1-guardReduction)));
+    guardMessage="🛡️ 防御スキル発動！ ダメージを"+Math.round(guardReduction*100)+"%軽減！ ";
     guardCharges--;
-    setBattleStatus("🛡️ 防御スキル発動！ ダメージ軽減！");
+    guardReduction=0;
   }
   hp=Math.max(0,hp-damage);
   updateBattle();
-  if(guardCharges===0)setBattleStatus(currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
+  setBattleStatus(guardMessage+currentEnemy.name+"の攻撃！ "+damage+" ダメージ！");
   if(hp<=0){loseBattle();return}
   autoTimer=setTimeout(()=>{autoTimer=null;attackEnemy()},500);
 }
@@ -1375,8 +1416,9 @@ function winBattle(){
   if(isBoss)addDailyProgress("boss",1);
   addDailyProgress("materials",materialGain);
 
+  const isFirstClear=!clearedStages.includes(battleStage);
   let firstClearMessage="";
-  if(!clearedStages.includes(battleStage)){
+  if(isFirstClear){
     clearedStages.push(battleStage);
     const bonusCoins=isBoss?150:30;
     const bonusMaterials=isBoss?10:2;
@@ -1387,12 +1429,18 @@ function winBattle(){
   }
 
   let dropMessage="";
-  if(isBoss){
-    const item=dropBossEquipment();
-    dropMessage=" 装備ドロップ："+item.name+"（"+rarityLabel(item.rarity)+"）";
-  }else if(Math.random()<0.12){
-    const item=createEquipment(battleStage);
-    dropMessage=" 🎁 装備ドロップ："+item.name+"（"+rarityLabel(item.rarity)+"）";
+  /* ボスは初回クリア時のみ確定ドロップ。再挑戦時は30%（通常戦闘は12%） */
+  const willDrop=isBoss?(isFirstClear||Math.random()<0.3):Math.random()<0.12;
+  if(willDrop){
+    if(inventory.length>=100){
+      dropMessage=" 🎒 所持装備がいっぱい（100個）のため、今回の装備ドロップは見送りました。装備を整理してください。";
+    }else if(isBoss){
+      const item=dropBossEquipment();
+      dropMessage=" 装備ドロップ："+item.name+"（"+rarityLabel(item.rarity)+"）";
+    }else{
+      const item=createEquipment(battleStage);
+      dropMessage=" 🎁 装備ドロップ："+item.name+"（"+rarityLabel(item.rarity)+"）";
+    }
   }
 
   if(battleStage===stage){
@@ -1407,24 +1455,30 @@ function winBattle(){
   setBattleStatus((isBoss?"👑 ボス撃破！！":"🎉 勝利！")+
     " 素材+"+materialGain+firstClearMessage+dropMessage);
 
-  nextBattleTimer=setTimeout(()=>{
-    nextBattleTimer=null;
-    if(document.getElementById("battle").classList.contains("active")){
-      updateStamina();
-      const cost=staminaCost(battleStage);
-      if(stamina>=cost){
-        stamina-=cost;
-        saveGame();
-        beginBattle();
-      }else{
-        saveGame();
-        updateHome();
-        setBattleStatus("⚡ スタミナ切れ！周回停止");
-        alert("スタミナが足りなくなった！\n回復したらまた冒険に出発しよう！");
-        showScreen("home");
-      }
+  nextBattleTimer=setTimeout(continueAfterWin,2200);
+}
+function continueAfterWin(){
+  nextBattleTimer=null;
+  if(document.getElementById("battle").classList.contains("active")){
+    /* レベルアップ演出中は次の戦闘を開始しない */
+    if(document.getElementById("levelOverlay").classList.contains("show")){
+      nextBattleTimer=setTimeout(continueAfterWin,300);
+      return;
     }
-  },2200);
+    updateStamina();
+    const cost=staminaCost(battleStage);
+    if(stamina>=cost){
+      stamina-=cost;
+      saveGame();
+      beginBattle();
+    }else{
+      saveGame();
+      updateHome();
+      setBattleStatus("⚡ スタミナ切れ！周回停止");
+      alert("スタミナが足りなくなった！\n回復したらまた冒険に出発しよう！");
+      showScreen("home");
+    }
+  }
 }
 function loseBattle(){
   if(battleEnding)return;
