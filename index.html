@@ -1,153 +1,291 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fantasy RPG</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantasy RPG</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #17172b;
+  color: white;
+  font-family: sans-serif;
+}
+.screen {
+  min-height: 100vh;
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.hidden { display: none !important; }
+h1 { color: #f5d58a; }
+.panel {
+  width: 100%;
+  max-width: 430px;
+  padding: 18px;
+  margin: 10px 0;
+  background: #25253e;
+  border: 1px solid #444463;
+  border-radius: 16px;
+}
+button {
+  width: 100%;
+  max-width: 320px;
+  padding: 15px;
+  margin: 7px;
+  border: 1px solid #d7b76c;
+  border-radius: 12px;
+  background: #343451;
+  color: white;
+  font-size: 17px;
+  font-weight: bold;
+}
+.primary {
+  background: #d7b76c;
+  color: #241b0c;
+}
+.status {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: #f5d58a;
+}
+.battle-field {
+  width: 100%;
+  max-width: 430px;
+  height: 260px;
+  background: linear-gradient(#343b60, #25253e);
+  border: 2px solid #77739a;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  overflow: hidden;
+}
+.character {
+  font-size: 76px;
+  display: inline-block;
+}
+.player { animation: idle 1.5s infinite ease-in-out; }
+.enemy { animation: bounce 1s infinite ease-in-out; }
+.attack { animation: attack .35s ease-in-out; }
+.hit { animation: hit .3s ease-in-out; }
 
-    body {
-      margin: 0;
-      background: #17172b;
-      color: white;
-      font-family: sans-serif;
-    }
-
-    .screen {
-      min-height: 100vh;
-      padding: 24px 18px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-    }
-
-    h1 {
-      color: #f5d58a;
-    }
-
-    .panel {
-      width: 100%;
-      max-width: 420px;
-      padding: 20px;
-      margin: 12px 0;
-      background: #25253e;
-      border-radius: 16px;
-    }
-
-    button {
-      width: 100%;
-      max-width: 320px;
-      padding: 16px;
-      margin: 8px;
-      border: 1px solid #d7b76c;
-      border-radius: 12px;
-      background: #343451;
-      color: white;
-      font-size: 17px;
-    }
-
-    .primary {
-      background: #d7b76c;
-      color: #241b0c;
-    }
-
-    .hidden {
-      display: none;
-    }
-  </style>
+@keyframes idle {
+  50% { transform: translateY(-8px); }
+}
+@keyframes bounce {
+  50% { transform: translateY(-12px) scale(1.06); }
+}
+@keyframes attack {
+  50% { transform: translateX(65px) scale(1.15); }
+}
+@keyframes hit {
+  25% { transform: translateX(-12px) rotate(-12deg); }
+  75% { transform: translateX(12px) rotate(12deg); }
+}
+.hp-bg {
+  width: 100%;
+  height: 13px;
+  background: #555;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.hp-fill {
+  height: 100%;
+  background: #e34c59;
+  width: 100%;
+  transition: width .25s;
+}
+.message {
+  min-height: 28px;
+  color: #f5d58a;
+  margin: 12px;
+}
+</style>
 </head>
 <body>
 
-  <section id="titleScreen" class="screen">
-    <h1>FANTASY RPG</h1>
-    <p>自分だけの冒険を始めよう。</p>
-    <div class="panel">
-      <p>育成・冒険・装備収集。</p>
-      <p>果てしない世界への第一歩。</p>
+<section id="titleScreen" class="screen">
+  <h1>FANTASY RPG</h1>
+  <p>自分だけの冒険を始めよう。</p>
+  <div class="panel">
+    <p>育成・冒険・装備収集。</p>
+    <p>果てしない世界への第一歩。</p>
+  </div>
+  <button class="primary" onclick="startGame()">
+    冒険を始める
+  </button>
+</section>
+
+<section id="homeScreen" class="screen hidden">
+  <h1>ホーム</h1>
+  <div class="panel">
+    <h2>冒険者</h2>
+    <div class="status">
+      <span>Lv.<b id="level">1</b></span>
+      <span>EXP <b id="exp">0</b></span>
+      <span>コイン <b id="coins">0</b></span>
     </div>
-    <button class="primary" onclick="startGame()">冒険を始める</button>
-  </section>
+  </div>
+  <div class="panel">
+    <h2>冒険の準備</h2>
+    <p>現在のステージ：<b id="stage">1</b></p>
+    <button class="primary" onclick="startBattle()">
+      ステージに挑戦
+    </button>
+  </div>
+</section>
 
-  <section id="homeScreen" class="screen hidden">
-    <h1>ホーム</h1>
+<section id="battleScreen" class="screen hidden">
+  <h2>STAGE <span id="battleStage">1</span></h2>
 
-    <div class="panel">
-      <h2>冒険者</h2>
-      <p>レベル：<b id="level">1</b></p>
-      <p>EXP：<b id="exp">0</b></p>
-      <p>コイン：<b id="coins">0</b></p>
+  <div class="panel">
+    <p>敵モンスター：<b id="enemyName">スライム</b></p>
+    <div class="hp-bg">
+      <div id="enemyHpBar" class="hp-fill"></div>
     </div>
+    <p id="enemyHpText">HP 60 / 60</p>
+  </div>
 
-    <div class="panel">
-      <h2>冒険の準備</h2>
-      <p>現在のステージ：<b id="stage">1</b></p>
-      <button class="primary" onclick="battle()">ステージに挑戦</button>
-    </div>
+  <div class="battle-field">
+    <div id="player" class="character player">🛡️</div>
+    <div id="enemy" class="character enemy">🟢</div>
+  </div>
 
-    <p id="message">冒険を始めよう！</p>
-  </section>
+  <div class="message" id="message">敵が現れた！</div>
 
-  <script>
-    let level = 1;
-    let exp = 0;
-    let coins = 0;
-    let stage = 1;
-    let battleRunning = false;
+  <div class="panel">
+    <p>プレイヤー Lv.<b id="battleLevel">1</b></p>
+    <p>攻撃力：10</p>
+  </div>
 
-    function startGame() {
-      document.getElementById("titleScreen").classList.add("hidden");
-      document.getElementById("homeScreen").classList.remove("hidden");
+  <button id="attackButton" class="primary" onclick="attack()">
+    攻撃する！
+  </button>
+  <button id="homeButton" onclick="goHome()" class="hidden">
+    ホームに戻る
+  </button>
+</section>
+
+<script>
+let level = 1;
+let exp = 0;
+let coins = 0;
+let stage = 1;
+let enemyHp = 60;
+let maxEnemyHp = 60;
+let battleRunning = false;
+let attackTimer = null;
+
+function startGame() {
+  document.getElementById("titleScreen").classList.add("hidden");
+  document.getElementById("homeScreen").classList.remove("hidden");
+}
+
+function startBattle() {
+  document.getElementById("homeScreen").classList.add("hidden");
+  document.getElementById("battleScreen").classList.remove("hidden");
+
+  enemyHp = 60;
+  maxEnemyHp = 60;
+  battleRunning = false;
+
+  document.getElementById("battleStage").textContent = stage;
+  document.getElementById("battleLevel").textContent = level;
+  document.getElementById("enemyName").textContent = "スライム";
+  document.getElementById("player").textContent = "🛡️";
+  document.getElementById("enemy").textContent = "🟢";
+  document.getElementById("enemy").className = "character enemy";
+  document.getElementById("player").className = "character player";
+  document.getElementById("attackButton").classList.remove("hidden");
+  document.getElementById("homeButton").classList.add("hidden");
+
+  updateEnemyHp();
+  showMessage("スライムが現れた！");
+}
+
+function attack() {
+  if (battleRunning) return;
+
+  battleRunning = true;
+
+  const player = document.getElementById("player");
+  const enemy = document.getElementById("enemy");
+
+  player.classList.remove("attack");
+  void player.offsetWidth;
+  player.classList.add("attack");
+
+  setTimeout(function() {
+    enemyHp -= 10;
+
+    enemy.classList.remove("hit");
+    void enemy.offsetWidth;
+    enemy.classList.add("hit");
+
+    updateEnemyHp();
+    showMessage("攻撃！ 10ダメージ！");
+
+    if (enemyHp <= 0) {
+      winBattle();
+    } else {
+      battleRunning = false;
     }
+  }, 180);
+}
 
-    function battle() {
-      if (battleRunning) return;
+function updateEnemyHp() {
+  document.getElementById("enemyHpBar").style.width =
+    Math.max(0, enemyHp / maxEnemyHp * 100) + "%";
 
-      battleRunning = true;
-      let enemyHp = 30;
+  document.getElementById("enemyHpText").textContent =
+    "HP " + Math.max(0, enemyHp) + " / " + maxEnemyHp;
+}
 
-      showMessage("敵が現れた！");
+function winBattle() {
+  battleRunning = true;
+  showMessage("敵を倒した！ EXPとコインを獲得！");
 
-      const timer = setInterval(function() {
-        enemyHp -= 10;
-        showMessage("自動攻撃！ 敵HP：" + Math.max(0, enemyHp));
+  exp += 10;
+  coins += 5;
 
-        if (enemyHp <= 0) {
-          clearInterval(timer);
-          battleRunning = false;
+  if (exp >= level * 20) {
+    exp -= level * 20;
+    level++;
+    showMessage("レベルアップ！ Lv." + level);
+  }
 
-          exp += 10;
-          coins += 5;
+  stage++;
 
-          if (exp >= level * 20) {
-            exp -= level * 20;
-            level++;
-            showMessage("レベルアップ！");
-          } else {
-            showMessage("ステージクリア！報酬を獲得！");
-          }
+  document.getElementById("attackButton").classList.add("hidden");
+  document.getElementById("homeButton").classList.remove("hidden");
 
-          stage++;
-          updateStatus();
-        }
-      }, 700);
-    }
+  updateStatus();
+}
 
-    function updateStatus() {
-      document.getElementById("level").textContent = level;
-      document.getElementById("exp").textContent = exp;
-      document.getElementById("coins").textContent = coins;
-      document.getElementById("stage").textContent = stage;
-    }
+function updateStatus() {
+  document.getElementById("level").textContent = level;
+  document.getElementById("exp").textContent = exp;
+  document.getElementById("coins").textContent = coins;
+  document.getElementById("stage").textContent = stage;
+}
 
-    function showMessage(message) {
-      document.getElementById("message").textContent = message;
-    }
-  </script>
+function showMessage(message) {
+  document.getElementById("message").textContent = message;
+}
+
+function goHome() {
+  document.getElementById("battleScreen").classList.add("hidden");
+  document.getElementById("homeScreen").classList.remove("hidden");
+  updateStatus();
+}
+</script>
 
 </body>
 </html>
